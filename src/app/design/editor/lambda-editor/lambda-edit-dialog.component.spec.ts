@@ -13,6 +13,7 @@ import { LambdaService } from '../../../service/lambda.service';
 import { SignaService } from '../../../service/signa.service';
 import { LambdaEditDialogComponent } from './lambda-edit-dialog.component';
 import { LambdaEditDialogService } from './lambda-edit-dialog.service';
+import { LambdaEditorComponent } from './lambda-editor.component';
 
 @Component({ template: '' })
 class HostComponent {}
@@ -27,7 +28,14 @@ describe('LambdaEditDialogService', () => {
         { provide: DashboardService, useValue: { getDashboardList: () => of([{ id: 2, title: 'Dashboard' }]) } },
         { provide: LookupService, useValue: { getLookupList: () => of({ content: [{ id: 3, name: 'Lookup' }] }) } },
         { provide: SignaService, useValue: { getSignaList: () => of({ content: [{ id: 4, name: 'Signature' }] }) } },
-        { provide: LambdaService, useValue: { isCodeTaken: () => of(false) } },
+        { provide: LambdaService, useValue: {
+          isCodeTaken: () => of(false),
+          getLibraries: () => of([
+            { id: 5, name: 'Current', appId: 1, platformWide: false },
+            { id: 6, name: 'Staff library', appId: 1, platformWide: false },
+            { id: 7, name: 'Shared', appId: 2, platformWide: true }
+          ])
+        } },
         { provide: ToastService, useValue: { show: jasmine.createSpy('show') } }
       ]
     }).compileComponents();
@@ -55,21 +63,69 @@ describe('LambdaEditDialogService', () => {
     expect(dialog.bindingSrcs).toEqual(jasmine.arrayContaining([
       { name: 'Dataset', type: 'dataset', srcId: 1 },
       { name: 'Dashboard', type: 'dashboard', srcId: 2 },
-      { name: 'Lookup', type: 'lookup', srcId: 3 }
+      { name: 'Lookup', type: 'lookup', srcId: 3 },
+      { name: 'Staff library', type: 'lambda', srcId: 6 },
+      { name: 'Shared (Platform)', type: 'lambda', srcId: 7 }
     ]));
     const windowElement = document.querySelector<HTMLElement>('ngb-modal-window')!;
+    expect(windowElement.querySelector('#platformLibrary')).toBeNull();
     expect(windowElement.querySelector('select[name=signa]')?.textContent).toContain('Signature');
     expect(windowElement.querySelector<HTMLButtonElement>('.modal-footer .btn-primary')!.disabled).toBeTrue();
     const previousUrl = window.location.href;
+    windowElement.querySelector<HTMLInputElement>('#library')!.click();
     const rejection = expectAsync(result).toBeRejected();
     const hidden = firstValueFrom(reference.hidden);
     windowElement.querySelector<HTMLButtonElement>('.modal-footer .btn-round')!.click();
     await rejection;
     await hidden;
+    expect(dialog.editLambdaData().data?.library).toBeUndefined();
     expect(window.location.href).toBe(previousUrl);
   });
 
+  it('shows the platform-wide option to managers and clears it when the library is disabled', async () => {
+    const host = TestBed.createComponent(HostComponent);
+    host.detectChanges();
+    const modal = TestBed.inject(NgbModal);
+    const open = spyOn(modal, 'open').and.callThrough();
+    const result = TestBed.inject(LambdaEditDialogService).open(1, 'creator@example.test', {
+      id: 5, name: 'Existing', lang: 'js', code: 'existing', data: { library: true, platformLibrary: true }
+    }, true);
+    const reference = open.calls.mostRecent().returnValue;
+    TestBed.inject(ApplicationRef).tick();
+    await host.whenStable();
+    TestBed.inject(ApplicationRef).tick();
+    const platform = document.querySelector<HTMLInputElement>('#platformLibrary')!;
+    expect(platform.checked).toBeTrue();
+    platform.click();
+    expect(platform.checked).toBeFalse();
+    platform.click();
+    expect(platform.checked).toBeTrue();
+    const library = document.querySelector<HTMLInputElement>('#library')!;
+    library.click();
+    TestBed.inject(ApplicationRef).tick();
+    await host.whenStable();
+    TestBed.inject(ApplicationRef).tick();
+    expect(platform.disabled).toBeTrue();
+    library.click();
+    TestBed.inject(ApplicationRef).tick();
+    await host.whenStable();
+    TestBed.inject(ApplicationRef).tick();
+    expect(platform.disabled).toBeFalse();
+    expect(platform.checked).toBeTrue();
+    library.click();
+    TestBed.inject(ApplicationRef).tick();
+    await host.whenStable();
+    TestBed.inject(ApplicationRef).tick();
+    const hidden = firstValueFrom(reference.hidden);
+    document.querySelector<HTMLButtonElement>('.modal-footer .btn-primary')!.click();
+    const saved = await result;
+    expect(saved.data?.platformLibrary).toBeFalse();
+    await hidden;
+  });
+
   it('converts edited content back when the dialog is saved', async () => {
+    const host = TestBed.createComponent(HostComponent);
+    host.detectChanges();
     const modal = TestBed.inject(NgbModal);
     const open = spyOn(modal, 'open').and.callThrough();
     const result = TestBed.inject(LambdaEditDialogService).open(1, 'creator@example.test', {
@@ -78,9 +134,30 @@ describe('LambdaEditDialogService', () => {
     const reference = open.calls.mostRecent().returnValue;
     const dialog: LambdaEditDialogComponent = reference.componentInstance;
     TestBed.inject(ApplicationRef).tick();
+    await host.whenStable();
+    TestBed.inject(ApplicationRef).tick();
+    expect(dialog.bindingSrcs).not.toContain({ name: 'Current', type: 'lambda', srcId: 5 });
+    document.querySelector<HTMLInputElement>('#library')!.click();
     const hidden = firstValueFrom(reference.hidden);
-    dialog.activeModal.close(dialog.editLambdaData());
-    expect((await result).content).toBe('first<br/>second');
+    document.querySelector<HTMLButtonElement>('.modal-footer .btn-primary')!.click();
+    const saved = await result;
+    expect(saved.content).toBe('first<br/>second');
+    expect(saved.data?.library).toBeTrue();
     await hidden;
+  });
+
+  it('offers the preserved library variable after an app import', () => {
+    const editor: LambdaEditorComponent = Object.create(LambdaEditorComponent.prototype);
+    editor.lambda = { binds: [
+      { type: 'lambda', srcId: 20, params: 'lambda_2', name: 'Imported' },
+      { type: 'lambda', srcId: 30, name: 'New' }
+    ] };
+    editor.extraAutoComplete = [];
+
+    editor.populateAutoComplete();
+
+    const labels = editor.extraAutoComplete.map(item => item.label);
+    expect(labels).toEqual(jasmine.arrayContaining(['lambda_2', 'lambda_30']));
+    expect(labels).not.toContain('lambda_20');
   });
 });

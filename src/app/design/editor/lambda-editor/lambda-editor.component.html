@@ -36,6 +36,7 @@
         </div>
       } @else {
         @if (lambda) {
+          @let platformReadOnly = lambda.data?.platformLibrary && !user.manager;
           <div class="bg-body">
             <div class="limit-width pt-3 px-3 pb-2">
               <div class="d-flex flex-wrap align-items-center gap-2">
@@ -52,6 +53,9 @@
             <div class="limit-width px-3 d-flex align-items-center">
               <div class="me-auto d-flex align-items-center gap-2 min-w-0">
                 <span class="ws-pill is-secondary is-lang">{{lambda.lang}}</span>
+                @if (lambda.data?.library) {
+                  <span class="ws-pill">{{lambda.data?.platformLibrary ? 'Platform Library' : 'Library'}}</span>
+                }
                 @if (lambda.publicAccess) {
                   <span class="ws-pill is-success">
                     <fa-icon [icon]="['fas','globe']" [fixedWidth]="true" size="xs"></fa-icon> Public
@@ -72,7 +76,7 @@
                 <div class="d-flex align-items-center gap-1 flex-shrink-0">
                   @if (lambda.email.indexOf(user.email)>-1) {
                     <button type="button" class="btn btn-sm border-0 text-body-secondary" title="Edit lambda settings" aria-label="Edit lambda settings"
-                      (click)="editLambda(lambda)" [class.disabled]="offline || isTimeWarping">
+                      (click)="editLambda(lambda)" [disabled]="offline || isTimeWarping || platformReadOnly">
                       <fa-icon [icon]="['fas','pencil-alt']" [fixedWidth]="true"></fa-icon>
                     </button>
                     <button type="button" class="btn btn-sm border-0 text-body-secondary" title="TimeWarp (real-time version slider)" aria-label="TimeWarp"
@@ -140,7 +144,7 @@
                         </div>
                         <div class="dropdown-divider"></div>
                         <button type="button" ngbDropdownItem class="text-danger" title="Remove lambda"
-                          (click)="removeLambda(removeLambdaTpl,lambda)" [class.disabled]="offline || isTimeWarping">
+                          (click)="removeLambda(removeLambdaTpl,lambda)" [disabled]="offline || isTimeWarping || platformReadOnly">
                           <fa-icon [icon]="['fas','trash']" [fixedWidth]="true"></fa-icon>
                           Remove Lambda
                         </button>
@@ -148,7 +152,7 @@
                     </div>
 
                     <button type="button" class="btn btn-sm btn-primary" title="Save lambda (Ctrl+S)"
-                      [disabled]="contentForm.pristine || isTimeWarping" (click)="saveLambda(lambda)">
+                      [disabled]="contentForm.pristine || isTimeWarping || platformReadOnly" (click)="saveLambda(lambda)">
                       <fa-icon [icon]="['fas','save']" [fixedWidth]="true"></fa-icon>
                       <span class="d-none d-md-inline ms-1">Save</span>
                     </button>
@@ -238,7 +242,7 @@
                       <span class="lambda-chip-name">{{b.name}}</span>
                       <span class="lambda-chip-var"
                         [class.is-internal]="['_mail','_entry','_endpoint','_secret','_mapper','_user','_token','_io','_sql','_http','_util','_jsoup','_krypta','_live','_log'].indexOf(b.type)>-1">
-                        {{b.type}}{{b.srcId?'_'+b.srcId:''}}
+                        {{b.type === 'lambda' && b.params ? b.params : b.type + (b.srcId ? '_' + b.srcId : '')}}
                       </span>
                     </span>
                   }
@@ -248,11 +252,17 @@
                 <span class="lambda-chip"><span class="lambda-chip-name">Response</span><span class="lambda-chip-var is-internal">_response</span></span>
                 <span class="lambda-chip"><span class="lambda-chip-name">Output</span><span class="lambda-chip-var is-internal">_out</span></span>
               </div>
+              @if (lambda.data?.library) {
+                <div class="px-3 py-2 small text-body-secondary">
+                  Export functions with <code>exports.myFunction = myFunction;</code>.
+                  Libraries run with the caller's bindings and <code>_this</code>.
+                </div>
+              }
               <app-cm name="init" #codeeditorinit lang="lambda" lambda="true"
                 placeholder="Write your lambda function here..."
-                [extraAutoComplete]="extraAutoComplete" (keydown)="onKeyDown($event)"
+                [extraAutoComplete]="extraAutoComplete" [libraryCompletions]="libraryCompletions()" (keydown)="onKeyDown($event)"
                 [ngModel]="lambda.data && lambda.data.f" (ngModelChange)="lambda.data && (lambda.data.f = $event)" [linenumber]="true"
-                [readOnly]="isTimeWarping || lambda.email.indexOf(user.email)==-1">
+                [readOnly]="isTimeWarping || lambda.email.indexOf(user.email)==-1 || platformReadOnly">
               </app-cm>
             </div>
           </form>

@@ -4,7 +4,7 @@ import { copyLineDown, indentWithTab, undo } from '@codemirror/commands';
 import { html } from '@codemirror/lang-html';
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript';
 import { EditorView } from 'codemirror';
-import { CompletionContext, snippetCompletion, Completion } from "@codemirror/autocomplete";
+import { CompletionContext, snippetCompletion, Completion, CompletionResult } from "@codemirror/autocomplete";
 import { rekaTheme, rekaDarkTheme } from './reka-theme';
 
 import { 
@@ -34,6 +34,41 @@ export const CUSTOMINPUT_VALUE_ACCESSOR: Provider = {
   useExisting: forwardRef(() => NgCmComponent),
   multi: true,
 };
+
+export interface LambdaLibraryCompletion {
+  variable: string;
+  name: string;
+  detail: string;
+}
+
+export function completeLambdaLibraryMembers(
+  context: CompletionContext,
+  members: readonly LambdaLibraryCompletion[]
+): CompletionResult | null {
+  if (!members.length) return null;
+  let node = syntaxTree(context.state).resolveInner(context.pos, -1);
+  while (node.name !== 'MemberExpression') {
+    if (['String', 'TemplateString', 'LineComment', 'BlockComment', 'RegExp'].includes(node.name)) return null;
+    if (!node.parent) return null;
+    node = node.parent;
+  }
+  const object = node.firstChild;
+  const accessor = object?.nextSibling;
+  if (object?.name !== 'VariableName' || !accessor || !['.', '?.'].includes(accessor.name)
+      || context.pos < accessor.to) return null;
+  const property = accessor.nextSibling;
+  if (property?.name === 'PropertyName' && context.pos > property.to) return null;
+  const variable = context.state.sliceDoc(object.from, object.to);
+  const options = members.filter(member => member.variable === variable)
+    .map(member => ({ label: member.name, detail: member.detail, type: 'property' }));
+  if (!options.length) return null;
+  return {
+    from: property?.name === 'PropertyName' ? property.from : context.pos,
+    to: property?.name === 'PropertyName' ? property.to : context.pos,
+    options,
+    validFor: /^[\w$\xa1-\uffff]*$/
+  };
+}
 
 const tagRegex = /<\/?x-(if|foreach|for|else-if|else|markdown)[^>]*>/ig;
 const attrRegex = /x-(if|foreach|for)="[^"]*"/g;
@@ -251,6 +286,7 @@ export class NgCmComponent extends ElementBase<any> implements AfterViewInit, On
   hideControl = input<boolean>(false);
   placeholder = input<string>('');
   extraAutoComplete = input<any[]>([]);
+  libraryCompletions = input<LambdaLibraryCompletion[]>([]);
   subType = input<string>('');
   skipCheck = input<boolean>(false);
   label = input<string>('');
@@ -571,6 +607,8 @@ export class NgCmComponent extends ElementBase<any> implements AfterViewInit, On
   }
 
   myLambdaCompletions = (context: CompletionContext) => {
+    const libraryMembers = completeLambdaLibraryMembers(context, this.libraryCompletions());
+    if (libraryMembers) return libraryMembers;
     const Identifier = /^[\w$\xa1-\uffff][\w$\d\xa1-\uffff]*$/;
     const inner = syntaxTree(context.state).resolveInner(context.pos, -1);
 

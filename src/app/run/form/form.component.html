@@ -20,6 +20,45 @@
       </div>
     } @else {
       @if (form() && (!(formInactive() && ['add','prev'].includes(action())) && isAuthorized() && !invalidFacet() && !editWithoutId())) {
+        @if (privacy(); as privacySettings) {
+          <section class="single-pane">
+            <div class="centered" [class.limit-width]="!form()?.x?.wide">
+              <div class="privacy-summary">
+                <span><strong>{{lang() == 'ms' ? 'Privasi:' : 'Privacy:'}}</strong>
+                  {{lang() == 'ms' ? 'Sila semak cara maklumat anda digunakan.' : 'Please review how your information is used.'}}
+                </span>
+                <button type="button" class="privacy-link" (click)="openPrivacyNotice(privacyNoticeTpl)">
+                  @if (!entry()?.id && privacySettings.purposes?.length) {
+                    {{lang() == 'ms' ? 'Lihat notis privasi dan pilihan' : 'View privacy notice and choices'}}
+                  } @else {
+                    {{lang() == 'ms' ? 'Lihat notis privasi' : 'View privacy notice'}}
+                  }
+                  <span class="privacy-icon" aria-hidden="true">i</span>
+                </button>
+                @if (!entry()?.id && privacySettings.purposes?.length && !privacyNoticeOpened()) {
+                  <span class="badge bg-warning-subtle text-warning-emphasis" role="status">
+                    {{lang() == 'ms' ? 'Sila semak pilihan anda' : 'Please review your choices'}}
+                  </span>
+                }
+              </div>
+              @if (entry()?.data?.$privacyConsent; as receipt) {
+                <details class="mt-2">
+                  <summary>{{lang() == 'ms' ? 'Pilihan asal' : 'Original choices'}}</summary>
+                  <div class="small text-body-secondary">{{receipt.recordedAt}} - {{receipt.version}}</div>
+                  @for (purpose of receipt.purposes; track purpose.id) {
+                    <div class="small">
+                      {{lang() == 'ms' ? purpose.ms : purpose.en}}:
+                      {{purpose.granted ? (lang() == 'ms' ? 'Ya' : 'Yes') : (lang() == 'ms' ? 'Tidak' : 'No')}}
+                    </div>
+                  }
+                  <div class="small text-body-secondary">
+                    {{lang() == 'ms' ? 'Penarikan balik diuruskan secara manual.' : 'Withdrawals are handled manually.'}}
+                  </div>
+                </details>
+              }
+            </div>
+          </section>
+        }
         @if (!form()?.hideStatus) {
           @if (entry()?.id && form()?.tiers?.length>0) {
             <div class="limit-width centered">
@@ -730,6 +769,45 @@
       }
     }
   </div>
+
+  <ng-template #privacyNoticeTpl let-c="close">
+    @if (privacy(); as privacySettings) {
+      <div class="modal-header">
+        <h2 class="modal-title fs-5" [id]="scopeId() + '-privacy-heading'">
+          {{lang() == 'ms' ? 'Notis privasi' : 'Privacy notice'}}
+        </h2>
+        <!-- <button type="button" class="btn-close" [attr.aria-label]="lang() == 'ms' ? 'Tutup' : 'Close'" (click)="c()"></button> -->
+      </div>
+      <div class="modal-body">
+        <p class="notice-text">{{lang() == 'ms' && privacySettings.noticeMs ? privacySettings.noticeMs : privacySettings.noticeEn}}</p>
+        @if (privacySettings.contact) {
+          <p class="mb-0"><strong>{{lang() == 'ms' ? 'Hubungi' : 'Contact'}}:</strong> {{privacySettings.contact}}</p>
+        }
+        @if (!entry()?.id && privacySettings.purposes?.length) {
+          <fieldset class="mt-4">
+            <legend class="fs-6 fw-semibold">{{lang() == 'ms' ? 'Pilihan persetujuan' : 'Optional consent choices'}}</legend>
+            @for (purpose of privacySettings.purposes; track purpose.id) {
+              <div class="form-check mt-2">
+                <input class="form-check-input" type="checkbox" [id]="scopeId() + '-consent-' + purpose.id"
+                  [checked]="privacyChoices()[purpose.id] === true"
+                  (change)="setPrivacyChoice(purpose.id, $any($event.target).checked)">
+                <label class="form-check-label" [for]="scopeId() + '-consent-' + purpose.id">
+                  {{lang() == 'ms' ? purpose.ms : purpose.en}}
+                </label>
+              </div>
+            }
+            <p class="small text-body-secondary mt-2 mb-0">
+              {{lang() == 'ms' ? 'Pilihan ini adalah pilihan. Hubungi pihak dalam notis privasi untuk menarik balik persetujuan.' : 'These choices are optional. Contact the address in the privacy notice to withdraw consent.'}}
+            </p>
+          </fieldset>
+        }
+      </div>
+      <div class="modal-footer justify-content-between">
+        <!-- <button type="button" class="btn btn-round btn-default" (click)="d()">{{lang() == 'ms' ? 'Tutup' : 'Close'}}</button> -->
+        <button type="button" class="btn btn-round" (click)="c()">{{lang() == 'ms' ? 'Tutup' : 'Close'}}</button>
+      </div>
+    }
+  </ng-template>
 
   <!-- EDIT CHILD MODAL TEMPLATE -->
   <ng-template #editChildTpl let-c="close" let-d="dismiss">

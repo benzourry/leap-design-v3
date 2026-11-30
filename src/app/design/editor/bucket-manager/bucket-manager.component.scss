@@ -154,7 +154,7 @@
   transition: opacity 0.12s ease-in-out;
 }
 
-@media (hover: none) {
+@media (any-hover: none) {
   .row-action-group {
     opacity: 1;
   }

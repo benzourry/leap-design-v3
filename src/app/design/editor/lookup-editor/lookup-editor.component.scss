@@ -68,7 +68,7 @@
   }
 }
 
-@media (hover: none) {
+@media (any-hover: none) {
   .lookup-drag-handle,
   .lookup-row-actions {
     opacity: 1;

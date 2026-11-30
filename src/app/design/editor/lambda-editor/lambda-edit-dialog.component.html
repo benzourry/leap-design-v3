@@ -54,10 +54,34 @@
         }
       </div>
       <div class="form-group mb-3">
+        <div class="form-check form-switch">
+          <input type="checkbox" class="form-check-input" id="library"
+            [ngModel]="!!editLambdaData().data?.library" name="library">
+          <label class="form-check-label" for="library">Make available as a library</label>
+        </div>
+        <small class="form-text text-body-secondary">Export functions with <code>exports.name = functionName</code>.
+          Consumers must add the library and all its required bindings. Changes affect all consumers.</small>
+      </div>
+      @if (isManager) {
+        <div class="form-group mb-3">
+          <div class="form-check form-switch">
+            <input type="checkbox" class="form-check-input" id="platformLibrary"
+              [ngModel]="!!editLambdaData().data?.platformLibrary"
+              [disabled]="!lambdaEditForm.value.library" name="platformLibrary">
+            <label class="form-check-label" for="platformLibrary">Make library available platform-wide</label>
+          </div>
+          <small class="form-text text-body-secondary">Other apps can use this library. Only managers can edit it while published;
+            it can require common service bindings, but not app-specific datasets, dashboards, or lookups.</small>
+        </div>
+      }
+      <div class="form-group mb-3">
         <label class="form-label" for="binds">Bindings</label>
         <ng-select [items]="bindingSrcs" bindLabel="name" [multiple]="true" placeholder="No bindings"
           [ngModel]="editLambdaData() && editLambdaData().binds" (ngModelChange)="editLambdaData() && (editLambdaData().binds = $event)" name="binds">
         </ng-select>
+        @if (lambdaEditForm.value.library) {
+          <small class="form-text text-body-secondary">Library lambdas cannot bind other libraries.</small>
+        }
       </div>
       <div class="form-group mb-3">
         <div class="form-check form-switch">
@@ -240,7 +264,7 @@
     <div class="modal-footer justify-content-between">
       <button type="button" class="btn btn-round" (click)="activeModal.dismiss()">Close</button>
       <button type="button" class="btn btn-round btn-primary" [disabled]="lambdaEditForm.invalid"
-        (click)="activeModal.close(editLambdaData())">
+        (click)="save(lambdaEditForm)">
       <fa-icon [icon]="['fas','plus']" [fixedWidth]="true"></fa-icon>
       Save Lambda
     </button>

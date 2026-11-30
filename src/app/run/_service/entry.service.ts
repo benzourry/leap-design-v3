@@ -156,6 +156,10 @@ export class EntryService {
     }
     return this.http.post<any>(`${this.baseApi}/entry`, data,{params:params})
   }
+
+  privacyCapabilities(): Observable<{ consentVersion: number }> {
+    return this.http.get<{ consentVersion: number }>(`${this.baseApi}/privacy/capabilities`);
+  }
   constructor(private http:HttpClient) { }
 
   submit(id: number, email: string, resubmit: boolean) {

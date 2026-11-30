@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, inject, InjectionToken, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, NgForm } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { NgSelectModule } from '@ng-select/ng-select';
@@ -23,7 +23,7 @@ export interface LambdaEditData {
   lang?: string;
   email?: string;
   binds?: unknown[];
-  data?: { digisign?: boolean };
+  data?: { digisign?: boolean; library?: boolean; platformLibrary?: boolean };
   publicAccess?: boolean;
   signa?: { id: number; name: string };
   scheduled?: boolean;
@@ -44,6 +44,7 @@ export interface LambdaDialogData {
   appId: number;
   data: LambdaEditData;
   initialCode: string;
+  isManager: boolean;
 }
 
 export const LAMBDA_DIALOG_DATA = new InjectionToken<LambdaDialogData>('LAMBDA_DIALOG_DATA');
@@ -59,6 +60,7 @@ export class LambdaEditDialogComponent implements OnInit {
   private readonly dialogData = inject(LAMBDA_DIALOG_DATA);
   readonly appId = signal(this.dialogData.appId).asReadonly();
   readonly editLambdaData = signal(this.dialogData.data).asReadonly();
+  readonly isManager = this.dialogData.isManager;
   readonly initialCode = signal(this.dialogData.initialCode).asReadonly();
   readonly activeModal = inject(NgbActiveModal);
   readonly base = base;
@@ -99,7 +101,7 @@ export class LambdaEditDialogComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   ngOnInit() {
-    const appId = this.appId();
+    const appId = Number(this.appId());
     this.datasetService.getDatasetList(appId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (items: { id: number; title: string }[]) => this.addBindings(items.map(item => ({ name: item.title, type: 'dataset', srcId: item.id }))),
       error: () => this.loadError('datasets')
@@ -111,6 +113,14 @@ export class LambdaEditDialogComponent implements OnInit {
     this.lookupService.getLookupList({ appId, size: 999 }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => this.addBindings(response.content.map((item: { id: number; name: string }) => ({ name: item.name, type: 'lookup', srcId: item.id }))),
       error: () => this.loadError('lookups')
+    });
+    this.lambdaService.getLibraries(appId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: items => this.addBindings(items.filter(item => item.id !== this.editLambdaData().id)
+        .map(item => ({
+          name: item.platformWide && item.appId !== appId ? `${item.name} (Platform)` : item.name,
+          type: 'lambda', srcId: item.id
+        }))),
+      error: () => this.loadError('library lambdas')
     });
     this.signaService.getSignaList({ appId, size: 9999 }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: response => { this.signaList = response.content; this.cdr.markForCheck(); },
@@ -125,6 +135,19 @@ export class LambdaEditDialogComponent implements OnInit {
 
   private loadError(label: string) {
     this.toastService.show(`Unable to load ${label}`, { classname: 'bg-danger text-light' });
+  }
+
+  save(form: NgForm) {
+    const data = this.editLambdaData();
+    const library = !!form.controls['library']?.value;
+    const platformLibrary = !!form.controls['platformLibrary']?.value;
+    if (library || data.data?.library) {
+      (data.data ??= {}).library = library;
+    }
+    if (this.isManager && (platformLibrary || data.data?.platformLibrary)) {
+      (data.data ??= {}).platformLibrary = library && platformLibrary;
+    }
+    this.activeModal.close(data);
   }
 
   compareByIdFn(a: { id: number } | null, b: { id: number } | null): boolean {

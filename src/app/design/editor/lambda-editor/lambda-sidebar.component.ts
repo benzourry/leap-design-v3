@@ -118,7 +118,7 @@ export class LambdaSidebarComponent {
     const user = this.user();
     if (!appId || !user || this.offline() || this.timeWarping()) return;
 
-    this.editDialog.open(Number(appId), user.email, { data: {} }).then(data => {
+    this.editDialog.open(Number(appId), user.email, { data: {} }, !!user.manager).then(data => {
       this.lambdaService.save(data.email, Number(appId), data)
         .subscribe({
           next: (result: { id: number }) => {
@@ -126,7 +126,7 @@ export class LambdaSidebarComponent {
             this.router.navigate(['/design', appId, 'lambda'], { queryParams: { id: result.id } });
             this.toastService.show('Lambda successfully saved', { classname: 'bg-success text-light' });
           },
-          error: () => this.toastService.show('Lambda saving failed', { classname: 'bg-danger text-light' })
+          error: err => this.toastService.show('Lambda saving failed: ' + (err.error?.message || 'Please check the bindings'), { classname: 'bg-danger text-light' })
         });
     }, () => {});
   }

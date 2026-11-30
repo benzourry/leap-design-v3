@@ -15,7 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with LEAP.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Component, OnInit, ChangeDetectorRef, OnDestroy, input, output, effect, viewChild, forwardRef, signal, computed, ChangeDetectionStrategy, inject, DestroyRef } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, OnDestroy, input, output, effect, viewChild, forwardRef, signal, computed, ChangeDetectionStrategy, inject, DestroyRef, TemplateRef } from '@angular/core';
 import { UserService } from '../../_shared/service/user.service';
 import { Router, RouterLink } from '@angular/router';
 import { NgbModal, NgbDateAdapter, NgbAccordionDirective, NgbAccordionItem, NgbAccordionHeader, NgbAccordionToggle, NgbAccordionButton, NgbCollapse, NgbAccordionCollapse, NgbAccordionBody, NgbNav, NgbNavItem, NgbNavItemRole, NgbNavLink, NgbNavLinkBase, NgbNavContent, NgbNavOutlet, NgbDropdown, NgbDropdownItem, NgbDropdownMenu, NgbDropdownToggle } from '@ng-bootstrap/ng-bootstrap';
@@ -48,6 +48,7 @@ import { GroupByPipe } from '../../_shared/pipe/group-by.pipe';
 import { PageTitleService } from '../../_shared/service/page-title-service';
 import { IconSplitPipe } from '../../_shared/pipe/icon-split.pipe';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { consentForNewEntry, privacyForForm, saveWithPrivacy } from '../../_shared/privacy';
 
 @Component({
   selector: 'app-form',
@@ -98,6 +99,9 @@ export class FormComponent implements OnInit, OnDestroy, ComponentCanDeactivate 
   }
   Math: any = Math;
   form = signal<any>({});
+  privacy = computed(() => privacyForForm(this.app()?.x?.leapPrivacyV1, this.form()?.id));
+  privacyChoices = signal<Record<string, boolean>>({});
+  privacyNoticeOpened = signal(false);
   lookupIds: any;
   baseApi: string = baseApi;
   base: string = base;
@@ -215,6 +219,8 @@ export class FormComponent implements OnInit, OnDestroy, ComponentCanDeactivate 
 
       if (this.formId() && this._param && this._action && this.user() && key != this.prevSignalKey) {
         this.prevSignalKey = key;
+        this.privacyChoices.set({});
+        this.privacyNoticeOpened.set(false);
         this.getForm(this.formId(), this.entryId(), this._action);
         this.getLookupIdList(this.formId());
       }
@@ -1393,17 +1399,36 @@ export class FormComponent implements OnInit, OnDestroy, ComponentCanDeactivate 
       return throwError(() => new Error(this.lang() == 'ms' ? "Entri sebelumnya diperlukan" : "Previous entry is required"));
     }
 
-    return this.entryService.save(form.id, this.entry(), this.prevId(), userKey)
-      .pipe(
-        tap({
-          next: (e) => {
-            this.entry.update(curr => { this.replaceValue(curr, e); return { ...curr }; });
-            this.filterItems();
-            this.linkFiles(e);
-            this.entryForm().form.markAsPristine();
-          }
-        }), first()
-      )
+    const privacy = privacyForForm(this.app()?.x?.leapPrivacyV1, form.id);
+    let entry = this.entry();
+    const consent = consentForNewEntry(privacy, entry.id, this.lang() === 'ms' ? 'ms' : 'en', this.privacyChoices());
+    if (consent) {
+      entry = { ...entry, privacyConsent: consent };
+    }
+
+    return saveWithPrivacy(consent, () => this.entryService.privacyCapabilities(),
+      () => this.entryService.save(form.id, entry, this.prevId(), userKey)).pipe(
+      tap({
+        next: (e) => {
+          this.entry.update(curr => { this.replaceValue(curr, e); return { ...curr }; });
+          this.filterItems();
+          this.linkFiles(e);
+          this.entryForm().form.markAsPristine();
+        }
+      }), first()
+    )
+  }
+
+  setPrivacyChoice(id: string, checked: boolean) {
+    this.privacyChoices.update(choices => ({ ...choices, [id]: checked }));
+  }
+
+  openPrivacyNotice(content: TemplateRef<unknown>): void {
+    history.pushState(null, null, window.location.href);
+    this.modalService.open(content, {
+      backdrop: 'static', size: 'lg', ariaLabelledBy: this.scopeId() + '-privacy-heading'
+    });
+    this.privacyNoticeOpened.set(true);
   }
 
   linkFiles(e) {

@@ -330,6 +330,117 @@
             </ng-template>
           </li>
           <li ngbNavItem>
+            <a ngbNavLink (click)="loadPrivacyForms()">Privacy</a>
+            <ng-template ngbNavContent>
+              <div class="single-pane">
+                <div class="alert alert-info small">
+                  These tools support privacy workflows but do not certify compliance. Notices and consent
+                  choices apply only to selected standard forms, not APIs, imports, Lambda or custom screens.
+                  The app owner must handle requests, retention and other collection paths.
+                </div>
+                <div class="form-check form-switch mb-3">
+                  <input type="checkbox" class="form-check-input" id="cookieBanner" [(ngModel)]="_data.x.cookieBanner"
+                    name="cookieBanner">
+                  <label class="form-check-label" for="cookieBanner">Enable cookie consent banner</label>
+                  <div class="small text-body-secondary">The banner records a choice but does not automatically control cookies or integrations.</div>
+                </div>
+                <div class="form-check form-switch mb-3">
+                  <input class="form-check-input" type="checkbox" id="privacyEnabled" name="privacyEnabled"
+                    [ngModel]="privacy?.enabled || false" (ngModelChange)="setPrivacyEnabled($event)">
+                  <label class="form-check-label" for="privacyEnabled">Enable privacy features</label>
+                </div>
+                @if (privacy?.enabled) {
+                  <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="privacyGdpr" name="privacyGdpr"
+                      [(ngModel)]="privacy.gdprGuidance">
+                    <label class="form-check-label" for="privacyGdpr">Show GDPR guidance</label>
+                  </div>
+                  @if (privacy.gdprGuidance) {
+                    <p class="small text-body-secondary">Document the lawful basis for each purpose and arrange
+                      processes for applicable data-subject rights and international transfers.</p>
+                  }
+                  <div class="mb-3">
+                    <label class="reka-label" for="privacyContact">Privacy contact</label>
+                    <input class="form-control" id="privacyContact" name="privacyContact"
+                      [(ngModel)]="privacy.contact" placeholder="Email or other contact details" required>
+                  </div>
+                  <div class="mb-3">
+                    <label class="reka-label" for="privacyNoticeMs">Privacy notice (Bahasa Malaysia)</label>
+                    <textarea class="form-control" id="privacyNoticeMs" name="privacyNoticeMs" rows="4"
+                      [(ngModel)]="privacy.noticeMs" required></textarea>
+                  </div>
+                  <div class="mb-3">
+                    <label class="reka-label" for="privacyNoticeEn">Privacy notice (English)</label>
+                    <textarea class="form-control" id="privacyNoticeEn" name="privacyNoticeEn" rows="4"
+                      [(ngModel)]="privacy.noticeEn" required></textarea>
+                  </div>
+                  @if (privacy.history?.length) {
+                    <details class="mb-3">
+                      <summary>Previous notice versions ({{privacy.history.length}})</summary>
+                      @for (version of privacy.history; track version.version) {
+                        <details class="mt-2">
+                          <summary>{{version.version}}</summary>
+                          <div class="small mt-2"><strong>Bahasa Malaysia</strong></div>
+                          <p style="white-space: pre-wrap">{{version.noticeMs}}</p>
+                          <div class="small"><strong>English</strong></div>
+                          <p style="white-space: pre-wrap">{{version.noticeEn}}</p>
+                          <div class="small">{{version.contact}}</div>
+                          @for (purpose of version.purposes; track purpose.id) {
+                            <div class="small">{{purpose.ms}} / {{purpose.en}}</div>
+                          }
+                        </details>
+                      }
+                    </details>
+                  }
+                  <div class="mb-3">
+                    <div class="reka-label">Show on standard forms</div>
+                    @if (privacyFormsError()) {
+                      <div class="text-danger small" role="alert">Could not load forms.
+                        <button type="button" class="btn btn-link btn-sm p-0" (click)="loadPrivacyForms()">Retry</button>
+                      </div>
+                    }
+                    @for (form of privacyForms(); track form.id) {
+                      <div class="form-check">
+                        <input class="form-check-input" type="checkbox" [id]="'privacyForm' + form.id"
+                          [checked]="privacy.formIds.includes(form.id)"
+                          (change)="setPrivacyForm(form.id, $any($event.target).checked)">
+                        <label class="form-check-label" [for]="'privacyForm' + form.id">{{form.title}}</label>
+                      </div>
+                    }
+                  </div>
+                  <div class="mb-3">
+                    <div class="reka-label">Optional consent purposes</div>
+                    <p class="small text-body-secondary">Choices are optional and do not control downstream processing.
+                      Provide a contact method for withdrawal. Do not rely on these choices for other collection paths.</p>
+                    @for (purpose of privacy.purposes; track purpose.id; let i = $index) {
+                      <div class="border rounded p-2 mb-2">
+                        <label class="reka-label" [for]="'purposeMs' + i">Purpose (Bahasa Malaysia)</label>
+                        <input class="form-control mb-2" [id]="'purposeMs' + i" [name]="'purposeMs' + i"
+                          [(ngModel)]="purpose.ms" required>
+                        <label class="reka-label" [for]="'purposeEn' + i">Purpose (English)</label>
+                        <input class="form-control mb-2" [id]="'purposeEn' + i" [name]="'purposeEn' + i"
+                          [(ngModel)]="purpose.en" required>
+                        <button type="button" class="btn btn-sm btn-outline-danger" (click)="removePrivacyPurpose(purpose.id)">Remove purpose</button>
+                      </div>
+                    }
+                    <button type="button" class="btn btn-sm btn-outline-secondary" (click)="addPrivacyPurpose()">Add purpose</button>
+                  </div>
+                  <div class="mb-3">
+                    <label class="reka-label" for="privacyInventory">Data inventory and purposes</label>
+                    <textarea class="form-control" id="privacyInventory" name="privacyInventory" rows="3"
+                      [(ngModel)]="privacy.inventory"></textarea>
+                  </div>
+                  <div class="mb-3">
+                    <label class="reka-label" for="privacyRetention">Retention and manual deletion procedure</label>
+                    <textarea class="form-control" id="privacyRetention" name="privacyRetention" rows="3"
+                      [(ngModel)]="privacy.retention"></textarea>
+                    <div class="small text-body-secondary">Configuration is visible to app users; do not enter sensitive internal details.</div>
+                  </div>
+                }
+              </div>
+            </ng-template>
+          </li>
+          <li ngbNavItem>
             <a ngbNavLink>Advanced</a>
             <ng-template ngbNavContent>
               <div class="single-pane">
@@ -401,11 +512,6 @@
                     <input type="checkbox" class="form-check-input" id="devInData" [(ngModel)]="_data.x.devInData"
                       name="devInData">
                     <label class="form-check-label" for="devInData">Enable access to Live data in Dev mode<span class="switch-hint">For troubleshooting</span></label>
-                  </div>
-                  <div class="form-check form-switch switch-row">
-                    <input type="checkbox" class="form-check-input" id="cookieBanner" [(ngModel)]="_data.x.cookieBanner"
-                      name="cookieBanner">
-                    <label class="form-check-label" for="cookieBanner">Enable cookie consent banner</label>
                   </div>
                   <div class="form-check form-switch switch-row">
                     <input type="checkbox" class="form-check-input" id="mailbox" [(ngModel)]="_data.x.mailbox"

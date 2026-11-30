@@ -159,7 +159,7 @@ $pill-variants: (success, danger, warning, info, primary);
     pointer-events: auto;
   }
 
-  @media (hover: none) {
+  @media (any-hover: none) {
     .element > :is(.workspace-action-bar, .workspace-drag-handle) {
       display: block;
       pointer-events: auto;

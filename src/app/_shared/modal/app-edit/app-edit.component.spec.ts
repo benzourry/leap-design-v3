@@ -8,6 +8,7 @@ import { of } from 'rxjs';
 import { AppService } from '../../../service/app.service';
 import { PlatformService } from '../../../service/platform.service';
 import { ScreenService } from '../../../service/screen.service';
+import { FormService } from '../../../service/form.service';
 import { NgCmComponent } from '../../component/ng-cm/ng-cm.component';
 import { SharedModule } from '../../shared.module';
 import { AppEditComponent } from './app-edit.component';
@@ -40,6 +41,7 @@ describe('AppEditComponent', () => {
           isPathTaken: (path: string) => of(path === 'taken')
         } },
         { provide: ScreenService, useValue: { getScreenList: () => of([]) } },
+        { provide: FormService, useValue: { getListBasic: () => of({ content: [{ id: 12, title: 'Registration' }] }) } },
         { provide: PlatformService, useValue: { listAppGroup: () => of({ content: [] }) } }
       ]
     })
@@ -98,6 +100,72 @@ describe('AppEditComponent', () => {
     expect(data.enabledSignin).toContain('corp');
     expect(fixture.componentInstance.isReviewPending).toBeTrue();
     expect(host.querySelector('.alert-warning')).not.toBeNull();
+  });
+
+  it('edits the existing cookie banner setting in Privacy independently of form privacy', async () => {
+    fixture.componentRef.setInput('data', {
+      id: 1, title: 'Test', appPath: 'test', layout: 'sidemenu', status: 'local', x: { cookieBanner: true }
+    });
+    fixture.componentInstance.ngOnInit();
+    fixture.detectChanges();
+    Array.from(host.querySelectorAll<HTMLAnchorElement>('a'))
+      .find(link => link.textContent?.trim() === 'Privacy')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const cookieBanner = host.querySelector<HTMLInputElement>('.tab-pane.active #cookieBanner')!;
+    expect(cookieBanner.checked).toBeTrue();
+    expect(fixture.componentInstance._data.x.leapPrivacyV1).toBeUndefined();
+    cookieBanner.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance._data.x.cookieBanner).toBeFalse();
+    cookieBanner.click();
+    fixture.detectChanges();
+    fixture.componentInstance.done(fixture.componentInstance._data);
+    expect(fixture.componentInstance._data.x.cookieBanner).toBeTrue();
+    expect(fixture.componentInstance._data.x.leapPrivacyV1).toBeUndefined();
+
+    Array.from(host.querySelectorAll<HTMLAnchorElement>('a'))
+      .find(link => link.textContent?.trim() === 'Advanced')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.querySelector('.tab-pane.active #cookieBanner')).toBeNull();
+  });
+
+  it('keeps privacy disabled until enabled and saves a versioned form selection', async () => {
+    expect(fixture.componentInstance._data.x.leapPrivacyV1).toBeUndefined();
+    Array.from(host.querySelectorAll<HTMLAnchorElement>('a'))
+      .find(link => link.textContent?.trim() === 'Privacy')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    host.querySelector<HTMLInputElement>('#privacyEnabled')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    host.querySelector<HTMLInputElement>('#privacyForm12')!.click();
+    fixture.detectChanges();
+    fixture.componentInstance.done(fixture.componentInstance._data);
+    const privacy = fixture.componentInstance._data.x.leapPrivacyV1;
+    expect(privacy.enabled).toBeTrue();
+    expect(privacy.formIds).toEqual([12]);
+    expect(privacy.version).toBeTruthy();
+  });
+
+  it('retains the previous notice when privacy settings change', () => {
+    const component = fixture.componentInstance;
+    fixture.componentRef.setInput('data', {
+      id: 1, title: 'Test', appPath: 'test', layout: 'sidemenu',
+      x: { leapPrivacyV1: { enabled: true, version: 'v1', noticeEn: 'Original', noticeMs: 'Asal',
+        contact: 'privacy@example.invalid', purposes: [], formIds: [], history: [] } }
+    });
+    component.ngOnInit();
+    component._data.x.leapPrivacyV1.noticeEn = 'Updated';
+    component.done(component._data);
+    expect(component._data.x.leapPrivacyV1.version).not.toBe('v1');
+    expect(component._data.x.leapPrivacyV1.history[0].noticeEn).toBe('Original');
   });
 
   it('keeps status and role-dependent options functional', async () => {

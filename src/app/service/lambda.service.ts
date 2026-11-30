@@ -77,6 +77,10 @@ export class LambdaService {
     return this.http.get<any>(`${this.baseApi}/lambda`, { params: params });
   }
 
+  getLibraries(appId: number): Observable<{ id: number; name: string; platformWide: boolean; appId: number }[]> {
+    return this.http.get<{ id: number; name: string; platformWide: boolean; appId: number }[]>(`${this.baseApi}/lambda/libraries`, { params: { appId } });
+  }
+
   getSharedLambdaList(params?: any): any {
     return this.http.get<any>(`${this.baseApi}/lambda/shared`, { params: params });
   }

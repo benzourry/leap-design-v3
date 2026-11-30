@@ -14,6 +14,8 @@ import { FormsModule } from '@angular/forms';
 import { PlatformService } from '../../../service/platform.service';
 import { ChangeDetectionStrategy } from '@angular/core';
 import { EditCustomProviderComponent } from '../edit-custom-provider/edit-custom-provider.component';
+import { FormService } from '../../../service/form.service';
+import { newPrivacyId, newPrivacySettings, PrivacySettings } from '../../privacy';
 
 @Component({
   selector: 'app-app-edit',
@@ -32,6 +34,7 @@ export class AppEditComponent implements OnInit {
   private cdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef); // Inject for subscription cleanup
   private modalService = inject(NgbModal); // <-- Inject NgbModal
+  private formService = inject(FormService);
 
   data = model<any>();
   _data: any = {};
@@ -48,6 +51,10 @@ export class AppEditComponent implements OnInit {
   checkLogin = (login: string) => OAUTH.SIGNIN_OPT.includes(login);
 
   customProviders = signal<any[]>([]);
+  privacyForms = signal<{ id: number; title: string }[]>([]);
+  privacyFormsError = signal(false);
+  private privacyFormsLoaded = false;
+  private initialPrivacy: string;
   editProviderData: any = {}; // <-- Hold data for the new provider
 
   themes: any[] = [
@@ -103,6 +110,7 @@ export class AppEditComponent implements OnInit {
     if (!this._data.x) {
       this._data.x = {};
     }
+    this.initialPrivacy = JSON.stringify(this._data.x.leapPrivacyV1 ?? null);
 
     // Default ensure standard string arrays initialization 
     if (!this._data.enabledSignin) {
@@ -239,7 +247,59 @@ export class AppEditComponent implements OnInit {
     (event.target as HTMLImageElement).src = 'assets/img/blank_product.png';
   }
 
+  get privacy(): PrivacySettings | undefined {
+    return this._data.x.leapPrivacyV1;
+  }
+
+  setPrivacyEnabled(enabled: boolean) {
+    if (!this.privacy) {
+      this._data.x.leapPrivacyV1 = newPrivacySettings();
+    }
+    this.privacy.enabled = enabled;
+    if (enabled) this.loadPrivacyForms();
+  }
+
+  loadPrivacyForms() {
+    if (!this._data.id || this.privacyFormsLoaded) return;
+    this.privacyFormsError.set(false);
+    this.formService.getListBasic({ appId: this._data.id, size: 9999, page: 0, sort: 'id,asc' })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: res => {
+          this.privacyForms.set(res.content);
+          this.privacyFormsLoaded = true;
+        },
+        error: () => this.privacyFormsError.set(true)
+      });
+  }
+
+  setPrivacyForm(formId: number, selected: boolean) {
+    const formIds = this.privacy.formIds;
+    this.privacy.formIds = selected ? [...formIds, formId] : formIds.filter(id => id !== formId);
+  }
+
+  addPrivacyPurpose() {
+    this.privacy.purposes.push({ id: newPrivacyId(), en: '', ms: '' });
+  }
+
+  removePrivacyPurpose(id: string) {
+    this.privacy.purposes = this.privacy.purposes.filter(purpose => purpose.id !== id);
+  }
+
   done(data: any) {
+    if (this.privacy && JSON.stringify(this.privacy) !== this.initialPrivacy) {
+      const previous: PrivacySettings | null = JSON.parse(this.initialPrivacy);
+      if (previous?.version) {
+        this.privacy.history = [...(previous.history || []), {
+          version: previous.version,
+          noticeEn: previous.noticeEn,
+          noticeMs: previous.noticeMs,
+          contact: previous.contact,
+          purposes: previous.purposes
+        }];
+      }
+      this.privacy.version = newPrivacyId();
+    }
     this.data.set(data);
     this.close()?.(data);
   }

@@ -67,7 +67,7 @@
 
       @if (!contractLoading()) {
         <div class="mb-3">
-          <div class="small ms-3 mb-2 text-body-secondary">Smart Contracts</div>
+          <div class="small ms-2 mb-2 text-body-secondary">Smart Contracts</div>
 
           @for (a of contractList() | filter:searchText(); track a.id) {
             <a class="pointer element link-item" [routerLink]="['/design',appId(),'krypta']"

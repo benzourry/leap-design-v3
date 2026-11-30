@@ -466,6 +466,30 @@ describe('Editor workspace toolbars', () => {
     expect(edit).toHaveBeenCalledWith(jasmine.anything(), group, false);
   });
 
+  it('only applies the always-visible action fallback when no input can hover', () => {
+    spyOn(NaviComponent.prototype, 'ngOnInit');
+    const fixture = TestBed.createComponent(NaviComponent);
+    fixture.componentInstance.navis = [{ title: 'Group', items: [] }];
+    fixture.detectChanges();
+
+    const touchRule = Array.from(document.querySelectorAll('style'))
+      .flatMap(style => Array.from(style.sheet?.cssRules ?? []))
+      .find((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule
+        && rule.conditionText === '(any-hover: none)' && rule.cssText.includes('workspace-action-bar'));
+    expect(touchRule).toBeDefined();
+
+    const touchStyles = document.createElement('style');
+    touchStyles.textContent = Array.from(touchRule!.cssRules).map(rule => rule.cssText).join('\n');
+    document.head.appendChild(touchStyles);
+    try {
+      const actions = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.workspace-action-bar')!;
+      expect(getComputedStyle(actions).display).toBe('block');
+      expect(getComputedStyle(actions).pointerEvents).toBe('auto');
+    } finally {
+      touchStyles.remove();
+    }
+  });
+
   it('keeps filtered navigation palette tiles aligned with drag data', () => {
     spyOn(NaviComponent.prototype, 'ngOnInit');
     const fixture = TestBed.createComponent(NaviComponent);

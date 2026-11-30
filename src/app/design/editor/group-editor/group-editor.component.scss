@@ -71,7 +71,7 @@
 
 .ws-table tr:is(:hover, :focus-within) .row-action-group { opacity: 1; }
 
-@media (hover: none) {
+@media (any-hover: none) {
   .row-action-group { opacity: 1; }
 }
 

@@ -9,8 +9,8 @@ import { AppService } from '../../../service/app.service';
 import { ToastService } from '../../../_shared/service/toast-service';
 import { base, baseApi, domainBase } from '../../../_shared/constant.service';
 import { EndpointService } from '../../../service/endpoint.service';
-import { NgCmComponent } from '../../../_shared/component/ng-cm/ng-cm.component';
-import { map, shareReplay, switchMap, tap } from 'rxjs';
+import { LambdaLibraryCompletion, NgCmComponent } from '../../../_shared/component/ng-cm/ng-cm.component';
+import { map, shareReplay, Subscription, switchMap, tap } from 'rxjs';
 import { toSnakeCase, toSpaceCase } from '../../../_shared/utils';
 import { SafePipe } from '../../../_shared/pipe/safe.pipe';
 import { NgCmComponent as NgCmComponent_1 } from '../../../_shared/component/ng-cm/ng-cm.component';
@@ -24,6 +24,21 @@ import { CommService } from '../../../_shared/service/comm.service';
 import { AssistantLocalContextService } from '../assistant/assistant-local-context.service';
 import { EditorIdChipComponent } from '../ui-editor/editor-id-chip.component';
 import { LambdaEditDialogService } from './lambda-edit-dialog.service';
+import { getLibraryExportNames } from './lambda-library-exports';
+
+interface LibraryBinding {
+  type: string;
+  srcId?: number;
+  params?: string;
+  name: string;
+}
+
+interface LibraryDetails {
+  id: number;
+  lang?: string;
+  app?: { id: number };
+  data?: { f?: string; library?: boolean; platformLibrary?: boolean };
+}
 
 @Component({
     selector: 'app-lambda-editor',
@@ -123,6 +138,8 @@ export class LambdaEditorComponent implements OnInit {
       } else if (key) {
         this.showSecret = true;
         this.lambdaId = '';
+        this.lambdaLoadRequest?.unsubscribe();
+        this.clearLibraryCompletions();
         this.cdr.markForCheck();
       }
     });
@@ -167,7 +184,7 @@ export class LambdaEditorComponent implements OnInit {
   editCode: boolean;
   editLambda(lambda) {
     if (this.isTimeWarping) { this.toastService.show("Action disabled during TimeWarp.", { classname: 'bg-warning text-dark' }); return; }
-    this.editDialog.open(this.appId, this.user.email, lambda)
+    this.editDialog.open(this.appId, this.user.email, lambda, !!this.user.manager)
       .then(data => {
         this.lambdaService.save(data.email, this.appId, data)
           .subscribe(res => {
@@ -176,7 +193,7 @@ export class LambdaEditorComponent implements OnInit {
             this.router.navigate([], { relativeTo: this.route, queryParams: { id: res.id } })
             this.toastService.show("Lambda successfully saved", { classname: 'bg-success text-light' });
           }, err => {
-            this.toastService.show("Lambda saving failed", { classname: 'bg-danger text-light' });
+            this.toastService.show("Lambda saving failed: " + (err.error?.message || "Please check the bindings"), { classname: 'bg-danger text-light' });
           });
       }, res => { })
   }
@@ -220,18 +237,24 @@ export class LambdaEditorComponent implements OnInit {
   }
 
   domainBase = domainBase;
+  readonly libraryCompletions = signal<LambdaLibraryCompletion[]>([]);
+  private libraryCompletionRequests = new Subscription();
+  private lambdaLoadRequest?: Subscription;
 
   loadLambda(id) {
     if (this.isTimeWarping) this.exitTimeWarp();
 
     this.lambdaId = id;
-    this.lambdaService.getLambda(id)
+    this.lambdaLoadRequest?.unsubscribe();
+    this.clearLibraryCompletions();
+    this.lambdaLoadRequest = this.lambdaService.getLambda(id).pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(lambda => {
         this.showSecret = false;
         this.lambda = lambda;
         this.assistantContext.set({ type: 'lambda', id: Number(lambda.id), label: lambda.name });
         this.extraAutoComplete = [];
         this.populateAutoComplete();
+        this.loadLibraryCompletions();
         this.moreAutocomplete();
         this.cdr.detectChanges();
 
@@ -245,9 +268,51 @@ export class LambdaEditorComponent implements OnInit {
 
   }
 
+  private clearLibraryCompletions() {
+    this.libraryCompletionRequests.unsubscribe();
+    this.libraryCompletionRequests = new Subscription();
+    this.libraryCompletions.set([]);
+  }
+
+  private loadLibraryCompletions() {
+    this.clearLibraryCompletions();
+    const appId: number | undefined = this.lambda.app?.id;
+    const bindings: LibraryBinding[] = this.lambda.binds || [];
+    for (const binding of bindings) {
+      if (binding.type !== 'lambda') continue;
+      const variable = binding.params || `lambda_${binding.srcId}`;
+      if (!binding.srcId || !/^lambda_[0-9]+$/.test(variable)) {
+        this.toastService.show(`Invalid library binding: ${binding.name}`, { classname: 'bg-danger text-light' });
+        continue;
+      }
+      const showLoadError = () => this.toastService.show(
+        `Unable to load exports for library ${binding.name}`, { classname: 'bg-danger text-light' }
+      );
+      const request = this.lambdaService.getLambda(binding.srcId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (library: LibraryDetails) => {
+          if (library.id !== binding.srcId || !library.data?.library || library.lang !== 'js'
+              || !appId || (library.app?.id !== appId && !library.data.platformLibrary)
+              || (library.data.f != null && typeof library.data.f !== 'string')) {
+            showLoadError();
+            return;
+          }
+          this.libraryCompletions.update(current => [
+            ...current,
+            ...getLibraryExportNames(library.data.f || '').map(name => ({ variable, name, detail: binding.name }))
+          ]);
+        },
+        error: showLoadError
+      });
+      this.libraryCompletionRequests.add(request);
+    }
+  }
+
   extraAutoComplete: any[] = [];
   populateAutoComplete() {
     this.lambda.binds.forEach(b => {
+      if (b.type == 'lambda') {
+        this.extraAutoComplete.push({ label: b.params || `lambda_${b.srcId}`, type: "variable", detail: b.name });
+      }
       if (b.type == 'lookup') {
         this.extraAutoComplete.push({ label: "lookup_" + b.srcId, type: "enum", apply: `lookup_${b.srcId}.content.forEach(le=>{\n\tle.getCode();\n\t#{//more codes}\n})`, detail: b.name },)
       }
@@ -681,6 +746,7 @@ export class LambdaEditorComponent implements OnInit {
     ['name', 'description', 'lang', 'code', 'data', 'binds', 'email', 'publicAccess', 'scheduled', 'freq', 'dayOfWeek', 'dayOfMonth', 'monthOfYear', 'clock', 'signa'].forEach(k => {
       if (copy[k] !== undefined) this.lambda[k] = copy[k];
     });
+    this.loadLibraryCompletions();
     this.cdr.detectChanges();
   }
 

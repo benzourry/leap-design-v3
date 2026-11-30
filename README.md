@@ -57,6 +57,24 @@ LEAP-DESIGN v3.2 is an Angular-based frontend framework designed for the **LEAP 
 - Role-based access control (RBAC) for application users.
 - Roles are reusable across forms, processes, and screens.
 
+### Privacy settings
+- App Properties includes opt-in privacy settings for selected standard forms, with Bahasa Malaysia
+  and English notices, a privacy contact, optional consent purposes, and inventory and retention notes.
+- Selected forms show a compact link to the full notice and optional consent choices. A reminder is
+  shown until the dialog is opened; it does not prevent saving and all choices are unchecked by default.
+- On the first save of a new standard-form entry, consent choices and the notice version are recorded
+  in the entry's `$privacyConsent` data. A changed notice or purpose receives a new version.
+- Consent is optional and does not itself prevent downstream processing. Withdrawal, access,
+  correction, retention, deletion, incident response, and applicable GDPR rights require the app
+  owner to operate documented procedures. Deleting an entry may leave soft-deleted data, trails,
+  files, backups, or other copies.
+- These controls do not cover custom screens, APIs, imports, Lambda, automated form scripts, or
+  third-party integrations. They do not provide tamper-proof consent records or certify compliance.
+  App settings, including inventory and retention notes, may be visible to app users; do not put
+  sensitive internal information there. Review access controls and collection paths before use.
+- Deploy the matching LEAP-IO changes before enabling consent purposes. Existing apps remain
+  unchanged until privacy settings are enabled.
+
 
 ## 🗂️ LEAP Bucket
 - Simplified file upload management for your app.
@@ -91,6 +109,46 @@ creator access and backend outbound network access appropriately.
 - Bind directly to form entries, datasets, or lookups.
 - Rich set of built-in utility functions.
 - Expose as RESTful service for integration.
+
+### Lambda libraries
+
+Mark a JavaScript lambda **Make available as a library** and export its functions,
+using your own function name:
+
+```js
+function myFunction(id) {
+  return _entry.byId(id, _this);
+}
+exports.myFunction = myFunction;
+```
+
+In another lambda in the same app, add the library and its required bindings (such as
+`Entry`), then call `lambda_1123.myFunction(2590)` using the library's ID. A platform
+manager may also enable **Make library available platform-wide** so creators in other apps
+can bind it. A published platform library may require common service bindings, but not
+app-specific datasets, dashboards, lookups, or other libraries. Consumers must still add
+every required service binding.
+
+Publishing makes the library and its source available to creators across the platform;
+do not include secrets in its code. Only managers who are authorized creators can edit,
+unpublish, or delete a published library. Libraries
+initialize on each invocation, share the caller's runtime and identity, and use the caller's
+`_this` and bindings. They are not a security sandbox and should be trusted like the caller's
+own code. Library-to-library bindings are not supported. Updates affect consumers immediately;
+there is no version pinning. Once existing cache entries are cleared, output is not cached for
+consumers with library bindings.
+Deleting or unmarking a library, or changing its required bindings, can break its consumers.
+When an app is imported, library binding variables retain their original names so scripts and
+string values do not change; the binding points to the imported library. Imported library copies
+are not published platform-wide. Cloning keeps references to external platform libraries.
+Importing an app with such bindings is not supported; remove them before export and re-add
+them after import.
+The editor suggests saved, top-level exports written as `exports.name = ...` or
+`exports['name'] = ...` after typing the library variable and a dot. Dynamically assigned
+exports are not discovered; reopen or reload the consumer after saving library changes.
+The output cache is local to each backend instance: after adding or removing a library binding,
+clear the consumer's output cache on every instance before relying on cached output again.
+Deploy the matching LEAP-IO changes before using libraries.
 
 
 ## 🔧 App Management
