@@ -66,6 +66,15 @@ export class LambdaEditDialogComponent implements OnInit {
   readonly base = base;
   readonly toHyphen = toHyphen;
   readonly isCodeTaken = (code: string) => this.lambdaService.isCodeTaken(code);
+  readonly bindingGroup = (binding: Binding): string => {
+    switch (binding.type) {
+      case 'dataset': return 'Datasets';
+      case 'dashboard': return 'Dashboards';
+      case 'lookup': return 'Lookups';
+      case 'lambda': return 'Lambda libraries';
+      default: return binding.type.startsWith('_') ? 'Services' : binding.type;
+    }
+  };
   bindingSrcs: Binding[] = [
     { name: '⚙ Mailer', type: '_mail' }, { name: '⚙ Entry', type: '_entry' },
     { name: '⚙ Lookup', type: '_lookup' }, { name: '⚙ Cogna', type: '_cogna' },

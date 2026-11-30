@@ -254,7 +254,7 @@
               </div>
               @if (lambda.data?.library) {
                 <div class="px-3 py-2 small text-body-secondary">
-                  Export functions with <code>exports.myFunction = myFunction;</code>.
+                  Export functions or values with <code>_export.myFunction = myFunction;</code> or <code>_export.VALUE = value;</code>.
                   @if (lambda.data?.scopedLibraryBindings) {
                     Libraries use their own bindings and <code>_this</code>; secrets come from the caller's app.
                   } @else {

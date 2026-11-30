@@ -1,7 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { CompletionContext } from '@codemirror/autocomplete';
+import { javascript } from '@codemirror/lang-javascript';
+import { EditorState } from '@codemirror/state';
 import { Subject, of } from 'rxjs';
+import { NgCmComponent } from '../../../_shared/component/ng-cm/ng-cm.component';
 import { ToastService } from '../../../_shared/service/toast-service';
 import { UtilityService } from '../../../_shared/service/utility.service';
 import { LambdaService } from '../../../service/lambda.service';
@@ -43,16 +47,61 @@ describe('lambda library completion loading', () => {
     editor['loadLibraryCompletions']();
 
     first.next({ id: 20, lang: 'js', app: { id: 1 }, data: {
-      library: true, f: "throw new Error('not executed'); exports.getStaffInfo = getStaffInfo;"
+      library: true, f: "throw new Error('not executed'); function getStaffInfo(id, name) {} _export.getStaffInfo = getStaffInfo;"
     } });
-    expect(editor.libraryCompletions()).toEqual([{ variable: 'lambda_2', name: 'getStaffInfo', detail: 'Staff' }]);
+    expect(editor.libraryCompletions()).toEqual([{ variable: 'lambda_2', name: 'getStaffInfo', parameters: ['id', 'name'], detail: 'Staff' }]);
 
     editor.lambda = { app: { id: 1 }, binds: [{ type: 'lambda', srcId: 30, name: 'Other' }] };
     editor['loadLibraryCompletions']();
-    first.next({ id: 20, lang: 'js', app: { id: 1 }, data: { library: true, f: 'exports.stale = 1;' } });
+    first.next({ id: 20, lang: 'js', app: { id: 1 }, data: { library: true, f: '_export.stale = 1;' } });
     expect(editor.libraryCompletions()).toEqual([]);
-    second.next({ id: 30, lang: 'js', app: { id: 1 }, data: { library: true, f: 'exports.value = 1;' } });
+    second.next({ id: 30, lang: 'js', app: { id: 1 }, data: { library: true, f: '_export.value = 1;' } });
     expect(editor.libraryCompletions()).toEqual([{ variable: 'lambda_30', name: 'value', detail: 'Other' }]);
+  });
+
+  it('keeps normal and library variable completions working together', () => {
+    editor.lambda = { binds: [
+      { type: 'lambda', srcId: 20, params: 'lambda_2', name: 'Imported' },
+      { type: 'lambda', srcId: 30, name: 'New' },
+      { type: '_log' }
+    ] };
+    editor.populateAutoComplete();
+    const fixture = TestBed.createComponent(NgCmComponent);
+    fixture.componentRef.setInput('extraAutoComplete', editor.extraAutoComplete);
+    const state = EditorState.create({ doc: 'lam', extensions: [javascript()] });
+
+    const result = fixture.componentInstance.myLambdaCompletions(new CompletionContext(state, 3, false));
+    const options = result!.options;
+    expect(options.map(option => option.label)).toEqual(jasmine.arrayContaining([
+      'lambda_2', 'lambda_30', '_log.info', '_request.getParameter'
+    ]));
+    expect(options.find(option => option.label === 'lambda_2')!.apply).toEqual(jasmine.any(Function));
+    fixture.destroy();
+  });
+
+  it('suggests the library export object while typing', () => {
+    const fixture = TestBed.createComponent(NgCmComponent);
+    const state = EditorState.create({ doc: '_exp', extensions: [javascript()] });
+    const result = fixture.componentInstance.myLambdaCompletions(new CompletionContext(state, 4, false));
+    const option = result!.options.find(completion => completion.label === '_export');
+    expect(result!.from).toBe(0);
+    expect(option?.apply).toEqual(jasmine.any(Function));
+    fixture.destroy();
+  });
+
+  it('completes loaded library functions and values through the lambda completion source', () => {
+    const fixture = TestBed.createComponent(NgCmComponent);
+    editor.lambda = { app: { id: 1 }, binds: [{ type: 'lambda', srcId: 20, name: 'Staff' }] };
+    lambdas.getLambda.and.returnValue(of({ id: 20, lang: 'js', app: { id: 1 }, data: {
+      library: true, f: 'function myFunc(param1, param2) {} _export.myFunc = myFunc; _export.PII_VALUE = 42;'
+    } }));
+    editor['loadLibraryCompletions']();
+    fixture.componentRef.setInput('libraryCompletions', editor.libraryCompletions());
+    const state = EditorState.create({ doc: 'lambda_20.', extensions: [javascript()] });
+    const options = fixture.componentInstance.myLambdaCompletions(new CompletionContext(state, 10, false))!.options;
+    expect(options.find(option => option.label === 'myFunc')?.apply).toBe('myFunc(param1, param2)');
+    expect(options.find(option => option.label === 'PII_VALUE')?.type).toBe('property');
+    fixture.destroy();
   });
 
   it('cancels the previous lambda request when selecting a different lambda', () => {
@@ -77,7 +126,7 @@ describe('lambda library completion loading', () => {
     lambdas.getLambda.and.returnValue(request);
     editor.lambda = { app: { id: 1 }, binds: [{ type: 'lambda', srcId: 20, name: 'Staff' }] };
     editor['loadLibraryCompletions']();
-    request.next({ id: 20, lang: 'js', app: { id: 2 }, data: { library: true, f: 'exports.run = 1;' } });
+    request.next({ id: 20, lang: 'js', app: { id: 2 }, data: { library: true, f: '_export.run = 1;' } });
     expect(editor.libraryCompletions()).toEqual([]);
     expect(toast.show).toHaveBeenCalledWith('Unable to load exports for library Staff', { classname: 'bg-danger text-light' });
 
@@ -92,9 +141,9 @@ describe('lambda library completion loading', () => {
     editor.lambda = { app: { id: 1 }, binds: [{ type: 'lambda', srcId: 20, name: 'Shared' }] };
     editor['loadLibraryCompletions']();
     request.next({ id: 20, lang: 'js', app: { id: 2 }, data: {
-      library: true, platformLibrary: true, f: 'exports.run = () => 1;'
+      library: true, platformLibrary: true, f: '_export.run = () => 1;'
     } });
-    expect(editor.libraryCompletions()).toEqual([{ variable: 'lambda_20', name: 'run', detail: 'Shared' }]);
+    expect(editor.libraryCompletions()).toEqual([{ variable: 'lambda_20', name: 'run', parameters: [], detail: 'Shared' }]);
     expect(toast.show).not.toHaveBeenCalled();
   });
 });

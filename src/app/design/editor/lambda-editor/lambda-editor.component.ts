@@ -24,7 +24,7 @@ import { CommService } from '../../../_shared/service/comm.service';
 import { AssistantLocalContextService } from '../assistant/assistant-local-context.service';
 import { EditorIdChipComponent } from '../ui-editor/editor-id-chip.component';
 import { LambdaEditDialogService } from './lambda-edit-dialog.service';
-import { getLibraryExportNames } from './lambda-library-exports';
+import { getLibraryExports } from './lambda-library-exports';
 
 interface LibraryBinding {
   type: string;
@@ -298,7 +298,7 @@ export class LambdaEditorComponent implements OnInit {
           }
           this.libraryCompletions.update(current => [
             ...current,
-            ...getLibraryExportNames(library.data.f || '').map(name => ({ variable, name, detail: binding.name }))
+            ...getLibraryExports(library.data.f || '').map(member => ({ variable, ...member, detail: binding.name }))
           ]);
         },
         error: showLoadError
@@ -311,7 +311,8 @@ export class LambdaEditorComponent implements OnInit {
   populateAutoComplete() {
     this.lambda.binds.forEach(b => {
       if (b.type == 'lambda') {
-        this.extraAutoComplete.push({ label: b.params || `lambda_${b.srcId}`, type: "variable", detail: b.name });
+        const variable = b.params || `lambda_${b.srcId}`;
+        this.extraAutoComplete.push({ label: variable, type: "variable", apply: variable, detail: b.name });
       }
       if (b.type == 'lookup') {
         this.extraAutoComplete.push({ label: "lookup_" + b.srcId, type: "enum", apply: `lookup_${b.srcId}.content.forEach(le=>{\n\tle.getCode();\n\t#{//more codes}\n})`, detail: b.name },)

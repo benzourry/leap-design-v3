@@ -71,6 +71,27 @@ describe('LambdaEditDialogService', () => {
     expect(windowElement.querySelector('#platformLibrary')).toBeNull();
     expect(windowElement.querySelector('select[name=signa]')?.textContent).toContain('Signature');
     expect(windowElement.querySelector<HTMLButtonElement>('.modal-footer .btn-primary')!.disabled).toBeTrue();
+    windowElement.querySelector<HTMLElement>('ng-select[name=binds] .ng-select-container')!
+      .dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    TestBed.inject(ApplicationRef).tick();
+    const groups = Array.from(windowElement.querySelectorAll<HTMLElement>('.ng-optgroup'));
+    expect(groups.map(group => group.textContent?.trim())).toEqual([
+      'Services', 'Datasets', 'Dashboards', 'Lookups', 'Lambda libraries'
+    ]);
+    const options = Array.from(windowElement.querySelectorAll<HTMLElement>('.ng-option'));
+    const libraryOption = options.find(option => option.textContent?.includes('Staff library'))!;
+    const datasetOption = options.find(option => option.textContent?.includes('Dataset'))!;
+    let libraryGroup = libraryOption.previousElementSibling;
+    while (libraryGroup && !libraryGroup.classList.contains('ng-optgroup')) {
+      libraryGroup = libraryGroup.previousElementSibling;
+    }
+    expect(libraryGroup).toBe(groups[4]);
+    expect(datasetOption.previousElementSibling).toBe(groups[1]);
+    expect(libraryOption.querySelector('[data-icon=book]')).not.toBeNull();
+    expect(libraryOption.querySelector('.visually-hidden')?.textContent).toContain('Library');
+    expect(datasetOption.querySelector('[data-icon=book]')).toBeNull();
+    libraryOption.click();
+    expect(dialog.editLambdaData().binds).toEqual([{ name: 'Staff library', type: 'lambda', srcId: 6 }]);
     const previousUrl = window.location.href;
     windowElement.querySelector<HTMLInputElement>('#library')!.click();
     const rejection = expectAsync(result).toBeRejected();

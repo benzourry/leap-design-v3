@@ -1,29 +1,46 @@
-import { getLibraryExportNames } from './lambda-library-exports';
+import { getLibraryExports } from './lambda-library-exports';
 
-describe('getLibraryExportNames', () => {
-  it('finds static top-level exports without executing library code', () => {
+describe('getLibraryExports', () => {
+  it('finds exported values and function signatures without executing library code', () => {
     const script = `
-      function getStaffInfo(id) { return id; }
-      exports.getStaffInfo = getStaffInfo;
-      exports.limit = 10;
-      exports['enabled'] = true;
-      exports["limit"] = 20;
+      _export.getStaffInfo = getStaffInfo;
+      function getStaffInfo(id, name = 'unknown', ...rest) { return id; }
+      const calculate = (first, second) => first + second;
+      _export.calculate = calculate;
+      _export.inline = function(a, { b }) {};
+      _export.arrow = async item => item;
+      _export.empty = () => 1;
+      _export.PII_VALUE = 10;
+      _export['enabled'] = true;
       throw new Error('must not execute');
     `;
-    expect(getLibraryExportNames(script)).toEqual(['getStaffInfo', 'limit', 'enabled']);
+    expect(getLibraryExports(script)).toEqual([
+      { name: 'getStaffInfo', parameters: ['id', 'name', '...rest'] },
+      { name: 'calculate', parameters: ['first', 'second'] },
+      { name: 'inline', parameters: ['a', '{ b }'] },
+      { name: 'arrow', parameters: ['item'] },
+      { name: 'empty', parameters: [] },
+      { name: 'PII_VALUE' },
+      { name: 'enabled' }
+    ]);
   });
 
-  it('ignores comments, strings, dynamic properties, nested code, and incomplete assignments', () => {
+  it('ignores legacy names, comments, strings, dynamic properties, nested code, and incomplete assignments', () => {
     const script = `
-      // exports.comment = 1;
-      const text = "exports.text = 1";
-      function unrelated(exports) { exports.nested = 1; }
-      exports[computed] = 1;
-      exports['not-a-identifier'] = 1;
-      exports.deep.value = 1;
-      exports.update += 1;
-      exports.incomplete =
+      exports.legacy = 1;
+      // _export.comment = 1;
+      const text = "_export.text = 1";
+      function unrelated(_export) { _export.nested = 1; }
+      _export[computed] = 1;
+      _export['not-a-identifier'] = 1;
+      _export.deep.value = 1;
+      _export.update += 1;
+      _export.incomplete =
     `;
-    expect(getLibraryExportNames(script)).toEqual([]);
+    expect(getLibraryExports(script)).toEqual([]);
+  });
+
+  it('uses the final assignment for a repeated export', () => {
+    expect(getLibraryExports('_export.item = () => 1; _export.item = 10;')).toEqual([{ name: 'item' }]);
   });
 });

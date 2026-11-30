@@ -39,6 +39,7 @@ export interface LambdaLibraryCompletion {
   variable: string;
   name: string;
   detail: string;
+  parameters?: string[];
 }
 
 export function completeLambdaLibraryMembers(
@@ -60,7 +61,11 @@ export function completeLambdaLibraryMembers(
   if (property?.name === 'PropertyName' && context.pos > property.to) return null;
   const variable = context.state.sliceDoc(object.from, object.to);
   const options = members.filter(member => member.variable === variable)
-    .map(member => ({ label: member.name, detail: member.detail, type: 'property' }));
+    .map(member => {
+      if (member.parameters === undefined) return { label: member.name, detail: member.detail, type: 'property' };
+      const signature = `${member.name}(${member.parameters.join(', ')})`;
+      return { label: member.name, displayLabel: signature, apply: signature, detail: member.detail, type: 'function' };
+    });
   if (!options.length) return null;
   return {
     from: property?.name === 'PropertyName' ? property.from : context.pos,
@@ -622,6 +627,7 @@ export class NgCmComponent extends ElementBase<any> implements AfterViewInit, On
     return {
       from: isWord ? inner.from : context.pos,
       options: this.processSnippet([
+        { label: '_export', type: 'variable', apply: '_export', detail: 'Export library members' },
         { label: '_request.getParameter', type: "method", apply: "_request.getParameter(\"${key}\")", detail: "Get request parameter" },
         { label: '_param', type: "method", apply: "_param.${key}", detail: "Get parameter from cogna tool or request parameter" },
         { label: '_param._body', type: "method", apply: "_param._body", detail: "Get request body from POST request" },

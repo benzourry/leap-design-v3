@@ -6,7 +6,7 @@ import { completeLambdaLibraryMembers, LambdaLibraryCompletion } from './ng-cm.c
 
 describe('lambda library member completion', () => {
   const members: LambdaLibraryCompletion[] = [
-    { variable: 'lambda_2', name: 'getStaffInfo', detail: 'Staff' },
+    { variable: 'lambda_2', name: 'getStaffInfo', parameters: ['id', 'name'], detail: 'Staff' },
     { variable: 'lambda_2', name: 'limit', detail: 'Staff' },
     { variable: 'lambda_3', name: 'other', detail: 'Other' }
   ];
@@ -54,10 +54,18 @@ describe('lambda library member completion', () => {
       await new Promise(resolve => setTimeout(resolve, 400));
       expect(currentCompletions(view.state).map(option => option.label)).toContain('getStaffInfo');
       expect(acceptCompletion(view)).toBeTrue();
-      expect(view.state.doc.toString()).toBe('lambda_2.getStaffInfo');
+      expect(view.state.doc.toString()).toBe('lambda_2.getStaffInfo(id, name)');
     } finally {
       view.destroy();
       host.remove();
     }
+  });
+
+  it('shows function signatures and inserts values without parentheses', () => {
+    const options = complete('lambda_2.')!.options;
+    expect(options[0].displayLabel).toBe('getStaffInfo(id, name)');
+    expect(options[0].apply).toBe('getStaffInfo(id, name)');
+    expect(options[1].type).toBe('property');
+    expect(options[1].apply).toBeUndefined();
   });
 });

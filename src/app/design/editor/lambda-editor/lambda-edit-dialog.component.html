@@ -59,7 +59,7 @@
             [ngModel]="!!editLambdaData().data?.library" name="library">
           <label class="form-check-label" for="library">Make available as a library</label>
         </div>
-        <small class="form-text text-body-secondary">Export functions with <code>exports.name = functionName</code>.
+        <small class="form-text text-body-secondary">Export functions or values with <code>_export.name = value</code>.
           Changes affect all consumers.</small>
       </div>
       <div class="form-group mb-3">
@@ -87,8 +87,15 @@
       }
       <div class="form-group mb-3">
         <label class="form-label" for="binds">Bindings</label>
-        <ng-select [items]="bindingSrcs" bindLabel="name" [multiple]="true" placeholder="No bindings"
+        <ng-select [items]="bindingSrcs" bindLabel="name" [groupBy]="bindingGroup" [multiple]="true" placeholder="No bindings"
           [ngModel]="editLambdaData() && editLambdaData().binds" (ngModelChange)="editLambdaData() && (editLambdaData().binds = $event)" name="binds">
+          <ng-template ng-option-tmp let-item="item">
+            @if (item.type === 'lambda') {
+              <fa-icon [icon]="['fas', 'book']" [fixedWidth]="true" class="me-1" aria-hidden="true"></fa-icon>
+              <span class="visually-hidden">Library: </span>
+            }
+            {{item.name}}
+          </ng-template>
         </ng-select>
         @if (lambdaEditForm.value.library) {
           <small class="form-text text-body-secondary">Library lambdas cannot bind other libraries.</small>
