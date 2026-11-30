@@ -60,7 +60,18 @@
           <label class="form-check-label" for="library">Make available as a library</label>
         </div>
         <small class="form-text text-body-secondary">Export functions with <code>exports.name = functionName</code>.
-          Consumers must add the library and all its required bindings. Changes affect all consumers.</small>
+          Changes affect all consumers.</small>
+      </div>
+      <div class="form-group mb-3">
+        <div class="form-check form-switch">
+          <input type="checkbox" class="form-check-input" id="scopedLibraryBindings"
+            [ngModel]="!!editLambdaData().data?.scopedLibraryBindings"
+            [disabled]="!lambdaEditForm.value.library" name="scopedLibraryBindings">
+          <label class="form-check-label" for="scopedLibraryBindings">Use library-scoped bindings</label>
+        </div>
+        <small class="form-text text-body-secondary">The library supplies its own bindings and <code>_this</code> refers to the library.
+          Services and secrets use the caller's app context. Without this option, consumers must add all required bindings and <code>_this</code> refers to the caller.
+          This is not a security sandbox: caller globals remain accessible. Enabling it changes existing consumers.</small>
       </div>
       @if (isManager) {
         <div class="form-group mb-3">

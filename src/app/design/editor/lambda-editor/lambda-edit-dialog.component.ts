@@ -23,7 +23,7 @@ export interface LambdaEditData {
   lang?: string;
   email?: string;
   binds?: unknown[];
-  data?: { digisign?: boolean; library?: boolean; platformLibrary?: boolean };
+  data?: { digisign?: boolean; library?: boolean; platformLibrary?: boolean; scopedLibraryBindings?: boolean };
   publicAccess?: boolean;
   signa?: { id: number; name: string };
   scheduled?: boolean;
@@ -141,11 +141,15 @@ export class LambdaEditDialogComponent implements OnInit {
     const data = this.editLambdaData();
     const library = !!form.controls['library']?.value;
     const platformLibrary = !!form.controls['platformLibrary']?.value;
+    const scopedLibraryBindings = !!form.controls['scopedLibraryBindings']?.value;
     if (library || data.data?.library) {
       (data.data ??= {}).library = library;
     }
     if (this.isManager && (platformLibrary || data.data?.platformLibrary)) {
       (data.data ??= {}).platformLibrary = library && platformLibrary;
+    }
+    if (scopedLibraryBindings || data.data?.scopedLibraryBindings) {
+      (data.data ??= {}).scopedLibraryBindings = library && scopedLibraryBindings;
     }
     this.activeModal.close(data);
   }

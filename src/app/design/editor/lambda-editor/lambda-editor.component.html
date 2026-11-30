@@ -255,7 +255,11 @@
               @if (lambda.data?.library) {
                 <div class="px-3 py-2 small text-body-secondary">
                   Export functions with <code>exports.myFunction = myFunction;</code>.
-                  Libraries run with the caller's bindings and <code>_this</code>.
+                  @if (lambda.data?.scopedLibraryBindings) {
+                    Libraries use their own bindings and <code>_this</code>; secrets come from the caller's app.
+                  } @else {
+                    Libraries run with the caller's bindings and <code>_this</code>.
+                  }
                 </div>
               }
               <app-cm name="init" #codeeditorinit lang="lambda" lambda="true"

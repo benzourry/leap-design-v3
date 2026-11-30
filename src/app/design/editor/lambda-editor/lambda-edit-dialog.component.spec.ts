@@ -131,6 +131,7 @@ describe('LambdaEditDialogService', () => {
     const result = TestBed.inject(LambdaEditDialogService).open(1, 'creator@example.test', {
       id: 5, name: 'Existing', lang: 'js', code: 'existing', content: 'first<br/>second', data: {}
     });
+
     const reference = open.calls.mostRecent().returnValue;
     const dialog: LambdaEditDialogComponent = reference.componentInstance;
     TestBed.inject(ApplicationRef).tick();
@@ -144,6 +145,41 @@ describe('LambdaEditDialogService', () => {
     expect(saved.content).toBe('first<br/>second');
     expect(saved.data?.library).toBeTrue();
     await hidden;
+  });
+
+  it('saves scoped library bindings and clears the option when the library is disabled', async () => {
+    const host = TestBed.createComponent(HostComponent);
+    host.detectChanges();
+    const modal = TestBed.inject(NgbModal);
+    const open = spyOn(modal, 'open').and.callThrough();
+    const result = TestBed.inject(LambdaEditDialogService).open(1, 'creator@example.test', {
+      id: 5, name: 'Existing', lang: 'js', code: 'existing', data: { library: true }
+    });
+    const reference = open.calls.mostRecent().returnValue;
+    TestBed.inject(ApplicationRef).tick();
+    await host.whenStable();
+    const scoped = document.querySelector<HTMLInputElement>('#scopedLibraryBindings')!;
+    expect(scoped.disabled).toBeFalse();
+    scoped.click();
+    const hidden = firstValueFrom(reference.hidden);
+    document.querySelector<HTMLButtonElement>('.modal-footer .btn-primary')!.click();
+    const saved = await result;
+    expect(saved.data?.scopedLibraryBindings).toBeTrue();
+    await hidden;
+
+    const secondResult = TestBed.inject(LambdaEditDialogService).open(1, 'creator@example.test', saved);
+    const secondReference = open.calls.mostRecent().returnValue;
+    TestBed.inject(ApplicationRef).tick();
+    await host.whenStable();
+    document.querySelector<HTMLInputElement>('#library')!.click();
+    TestBed.inject(ApplicationRef).tick();
+    await host.whenStable();
+    expect(document.querySelector<HTMLInputElement>('#scopedLibraryBindings')!.disabled).toBeTrue();
+    const secondHidden = firstValueFrom(secondReference.hidden);
+    document.querySelector<HTMLButtonElement>('.modal-footer .btn-primary')!.click();
+    const secondSaved = await secondResult;
+    expect(secondSaved.data?.scopedLibraryBindings).toBeFalse();
+    await secondHidden;
   });
 
   it('offers the preserved library variable after an app import', () => {
