@@ -69,9 +69,9 @@
             [disabled]="!lambdaEditForm.value.library" name="scopedLibraryBindings">
           <label class="form-check-label" for="scopedLibraryBindings">Use library-scoped bindings</label>
         </div>
-        <small class="form-text text-body-secondary">The library supplies its own bindings and <code>_this</code> refers to the library.
-          Services and secrets use the caller's app context. Without this option, consumers must add all required bindings and <code>_this</code> refers to the caller.
-          This is not a security sandbox: caller globals remain accessible. Enabling it changes existing consumers.</small>
+        <small class="form-text text-body-secondary">Uses library bindings; <code>_this</code> refers to the library. Services and secrets still use the caller's app context.
+          Otherwise, consumers provide required bindings and <code>_this</code> refers to the caller. Caller globals remain accessible (not a security sandbox).
+          Enabling this may affect existing consumers.</small>
       </div>
       @if (isManager) {
         <div class="form-group mb-3">
@@ -81,8 +81,8 @@
               [disabled]="!lambdaEditForm.value.library" name="platformLibrary">
             <label class="form-check-label" for="platformLibrary">Make library available platform-wide</label>
           </div>
-          <small class="form-text text-body-secondary">Other apps can use this library. Only managers can edit it while published;
-            it can require common service bindings, but not app-specific datasets, dashboards, or lookups.</small>
+          <small class="form-text text-body-secondary">Other apps can use this library. Only managers can edit it while published.
+            It may require shared service bindings, but not app-specific datasets, dashboards, or lookups.</small>
         </div>
       }
       <div class="form-group mb-3">

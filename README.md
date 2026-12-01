@@ -2,6 +2,13 @@
 
 LEAP-DESIGN v3.2 is an Angular-based frontend framework designed for the **LEAP App Builder**, a powerful no-code tool that enables users to create applications with minimal effort. This project provides a user-friendly and highly customizable interface to streamline the app development process.
 
+## Code organization
+
+Designer-specific components, dialogs and services are under `src/app/design`; runtime-specific
+code is under `src/app/run`. Cross-area and application-wide dependencies remain in `src/app/_shared`.
+When synchronizing runtime components with LEAP-RUN, include their runtime-local dependencies and
+preserve LEAP-RUN's own start component and routing.
+
 # Features
 
 <img width="840" height="434" alt="image" src="https://github.com/user-attachments/assets/c5aff9dc-c0d8-4c75-9402-6976d23c3106" />

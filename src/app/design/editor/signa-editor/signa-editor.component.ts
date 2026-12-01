@@ -14,7 +14,7 @@ import { FormsModule } from '@angular/forms';
 import { ChangeDetectorRef } from '@angular/core';
 import { SignaService } from '../../../service/signa.service';
 import { baseApi } from '../../../_shared/constant.service';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { SignaEditDialogService } from './signa-edit-dialog.service';
 
 @Component({

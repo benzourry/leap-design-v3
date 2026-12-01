@@ -107,16 +107,56 @@
         <div class="workspace-split" split-pane [sidebarVisible]="selectedSidebar() !== null">
           <div class="sidebar" sidebar #sidebar [hidden]="selectedSidebar() === null">
             @switch (selectedSidebar()) {
-              @case ('ui') { <app-ui-sidebar></app-ui-sidebar> }
-              @case ('lookup') { <app-lookup-sidebar [appId]="appId" [user]="user()" [offline]="offline()"></app-lookup-sidebar> }
-              @case ('mailer') { <app-mailer-sidebar [appId]="appId" [app]="app()" [user]="user()" [offline]="offline()"></app-mailer-sidebar> }
-              @case ('endpoint') { <app-endpoint-sidebar [appId]="appId" [user]="user()" [offline]="offline()"></app-endpoint-sidebar> }
-              @case ('user') { <app-group-sidebar [appId]="appId" [app]="app()" [offline]="offline()"></app-group-sidebar> }
-              @case ('bucket') { <app-bucket-sidebar [appId]="appId" [offline]="offline()"></app-bucket-sidebar> }
-              @case ('lambda') { <app-lambda-sidebar [appId]="appId" [user]="user()" [offline]="offline()" [timeWarping]="isWorkspaceTimeWarping('lambda')"></app-lambda-sidebar> }
-              @case ('cogna') { <app-cogna-sidebar [appId]="appId" [user]="user()" [offline]="offline()" [timeWarping]="isWorkspaceTimeWarping('cogna')"></app-cogna-sidebar> }
-              @case ('krypta') { <app-krypta-sidebar [appId]="appId" [user]="user()" [offline]="offline()"></app-krypta-sidebar> }
-              @case ('signa') { <app-signa-sidebar [appId]="appId" [user]="user()" [offline]="offline()"></app-signa-sidebar> }
+              @case ('ui') {
+                @defer (on immediate) { <app-ui-sidebar></app-ui-sidebar> }
+                @loading { <div class="p-3" role="status">Loading sidebar...</div> }
+                @error { <div class="p-3 text-danger" role="alert">Unable to load the sidebar. Reload the page and try again.</div> }
+              }
+              @case ('lookup') {
+                @defer (on immediate) { <app-lookup-sidebar [appId]="appId" [user]="user()" [offline]="offline()"></app-lookup-sidebar> }
+                @loading { <div class="p-3" role="status">Loading sidebar...</div> }
+                @error { <div class="p-3 text-danger" role="alert">Unable to load the sidebar. Reload the page and try again.</div> }
+              }
+              @case ('mailer') {
+                @defer (on immediate) { <app-mailer-sidebar [appId]="appId" [app]="app()" [user]="user()" [offline]="offline()"></app-mailer-sidebar> }
+                @loading { <div class="p-3" role="status">Loading sidebar...</div> }
+                @error { <div class="p-3 text-danger" role="alert">Unable to load the sidebar. Reload the page and try again.</div> }
+              }
+              @case ('endpoint') {
+                @defer (on immediate) { <app-endpoint-sidebar [appId]="appId" [user]="user()" [offline]="offline()"></app-endpoint-sidebar> }
+                @loading { <div class="p-3" role="status">Loading sidebar...</div> }
+                @error { <div class="p-3 text-danger" role="alert">Unable to load the sidebar. Reload the page and try again.</div> }
+              }
+              @case ('user') {
+                @defer (on immediate) { <app-group-sidebar [appId]="appId" [app]="app()" [offline]="offline()"></app-group-sidebar> }
+                @loading { <div class="p-3" role="status">Loading sidebar...</div> }
+                @error { <div class="p-3 text-danger" role="alert">Unable to load the sidebar. Reload the page and try again.</div> }
+              }
+              @case ('bucket') {
+                @defer (on immediate) { <app-bucket-sidebar [appId]="appId" [offline]="offline()"></app-bucket-sidebar> }
+                @loading { <div class="p-3" role="status">Loading sidebar...</div> }
+                @error { <div class="p-3 text-danger" role="alert">Unable to load the sidebar. Reload the page and try again.</div> }
+              }
+              @case ('lambda') {
+                @defer (on immediate) { <app-lambda-sidebar [appId]="appId" [user]="user()" [offline]="offline()" [timeWarping]="isWorkspaceTimeWarping('lambda')"></app-lambda-sidebar> }
+                @loading { <div class="p-3" role="status">Loading sidebar...</div> }
+                @error { <div class="p-3 text-danger" role="alert">Unable to load the sidebar. Reload the page and try again.</div> }
+              }
+              @case ('cogna') {
+                @defer (on immediate) { <app-cogna-sidebar [appId]="appId" [user]="user()" [offline]="offline()" [timeWarping]="isWorkspaceTimeWarping('cogna')"></app-cogna-sidebar> }
+                @loading { <div class="p-3" role="status">Loading sidebar...</div> }
+                @error { <div class="p-3 text-danger" role="alert">Unable to load the sidebar. Reload the page and try again.</div> }
+              }
+              @case ('krypta') {
+                @defer (on immediate) { <app-krypta-sidebar [appId]="appId" [user]="user()" [offline]="offline()"></app-krypta-sidebar> }
+                @loading { <div class="p-3" role="status">Loading sidebar...</div> }
+                @error { <div class="p-3 text-danger" role="alert">Unable to load the sidebar. Reload the page and try again.</div> }
+              }
+              @case ('signa') {
+                @defer (on immediate) { <app-signa-sidebar [appId]="appId" [user]="user()" [offline]="offline()"></app-signa-sidebar> }
+                @loading { <div class="p-3" role="status">Loading sidebar...</div> }
+                @error { <div class="p-3 text-danger" role="alert">Unable to load the sidebar. Reload the page and try again.</div> }
+              }
             }
           </div>
           <div class="content" content>
@@ -124,10 +164,16 @@
           </div>
         </div>
         @if ((assistantStatus.available() || assistantPanel.palette()) && app()?.id && user()?.email) {
-          <app-assistant-side-panel
-            [appId]="app().id" [app]="app()" [email]="user().email"
-            [assistantAvailable]="assistantStatus.available()"
-            (changed)="onAssistantChanged($event)"></app-assistant-side-panel>
+          @defer (on immediate) {
+            <app-assistant-side-panel
+              [appId]="app().id" [app]="app()" [email]="user().email"
+              [assistantAvailable]="assistantStatus.available()"
+              (changed)="onAssistantChanged($event)"></app-assistant-side-panel>
+          } @loading {
+            <div class="p-3" role="status">Loading editor tools...</div>
+          } @error {
+            <div class="p-3 text-danger" role="alert">Unable to load editor tools. Reload the page and try again.</div>
+          }
         }
       </div>
     </div>

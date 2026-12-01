@@ -1,10 +1,11 @@
 import { TitleCasePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { RouterLink } from '@angular/router';
 import { finalize, firstValueFrom } from 'rxjs';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { AssistantService } from './assistant.service';
 import { AssistantContextService } from './assistant-context.service';
 import {
@@ -461,7 +462,18 @@ export class AssistantDrawerComponent implements OnInit {
         error: (e) => {
           if (this.appId() !== requestAppId) return;
           this.loading.set(false);
-          this.error.set(e instanceof Error ? e.message : 'Could not read the app structure. Try again.');
+          if (e instanceof HttpErrorResponse) {
+            const url = e.url?.split(/[?#]/, 1)[0];
+            const reason = e.status === 0
+              ? 'network error'
+              : e.status >= 200 && e.status < 300
+                ? `invalid response (HTTP ${e.status})`
+                : `HTTP ${e.status}`;
+            this.error.set(`Could not read the app structure: ${reason}${url ? ` from ${url}` : ''}.`);
+          } else {
+            this.error.set(e instanceof Error ? e.message : 'Could not read the app structure. Try again.');
+            if (!(e instanceof Error)) console.error('Could not read the app structure:', e);
+          }
         },
       });
   }

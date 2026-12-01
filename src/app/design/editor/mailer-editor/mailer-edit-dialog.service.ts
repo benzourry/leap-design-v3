@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, Injectable, InjectionToken, Injector, inject } from '@angular/core';
 import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
-import { EditMailerComponent } from '../../../_shared/modal/edit-mailer/edit-mailer.component';
+import { EditMailerComponent } from '../../_modal/edit-mailer/edit-mailer.component';
 
 export interface MailerEditData {
   content?: string;

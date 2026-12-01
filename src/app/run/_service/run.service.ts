@@ -102,11 +102,16 @@ export class RunService {
 
   getRunAppByPath(appPath: string, httpParam?: any) {
     return this.http.get<any>(`${this.baseApi}/run/app/path/${appPath}`, { params: httpParam })
-    .pipe(map(res => ({
-      ...res,
-      f: atobUTF(res._f, '@'),
-      x: this.safeParse(atobUTF(res._x, '@'))
-    })))
+    .pipe(map(res => {
+      if (res == null) {
+        throw new Error(`App not found for path: ${appPath}`);
+      }
+      return {
+        ...res,
+        f: atobUTF(res._f, '@'),
+        x: this.safeParse(atobUTF(res._x, '@'))
+      };
+    }))
   }
 
   checkPath(value: any) {

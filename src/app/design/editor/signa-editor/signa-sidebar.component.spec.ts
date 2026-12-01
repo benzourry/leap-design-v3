@@ -6,7 +6,7 @@ import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { firstValueFrom, of } from 'rxjs';
 import { SharedModule } from '../../../_shared/shared.module';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { ToastService } from '../../../_shared/service/toast-service';
 import { SignaService } from '../../../service/signa.service';
 import { SignaEditDialogService } from './signa-edit-dialog.service';

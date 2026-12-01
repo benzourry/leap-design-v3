@@ -12,13 +12,13 @@ import { GroupService } from '../../../service/group.service';
 import { baseApi, base } from '../../../_shared/constant.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { FormsModule } from '@angular/forms';
-import { EditLookupComponent } from '../../../_shared/modal/edit-lookup/edit-lookup.component';
+import { EditLookupComponent } from '../../_modal/edit-lookup/edit-lookup.component';
 import { LookupService } from '../../../run/_service/lookup.service';
 import { RunService } from '../../../run/_service/run.service';
 import { EditLookupEntryComponent } from '../../../_shared/modal/edit-lookup-entry/edit-lookup-entry.component';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { AssistantLocalContextService } from '../assistant/assistant-local-context.service';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { EditorIdChipComponent } from '../ui-editor/editor-id-chip.component';
 
 

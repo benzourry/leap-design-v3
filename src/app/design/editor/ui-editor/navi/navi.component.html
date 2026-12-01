@@ -560,7 +560,13 @@
             } *</a>
             <ng-template ngbNavContent>
               <div class="single-pane p-3">
-                <app-icon-picker [(model)]="editItemData.icon" [showNone]="false"></app-icon-picker>
+                @defer (on immediate) {
+                  <app-icon-picker [(model)]="editItemData.icon" [showNone]="false"></app-icon-picker>
+                } @loading {
+                  <div role="status">Loading icons...</div>
+                } @error {
+                  <div class="text-danger" role="alert">Unable to load icons. Reload the page and try again.</div>
+                }
               </div>
             </ng-template>
           </li>

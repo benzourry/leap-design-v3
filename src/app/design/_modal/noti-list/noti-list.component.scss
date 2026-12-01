@@ -1,0 +1,12 @@
+@use '../../../_shared/modal/modal-reka';
+
+.read-more-overlay {
+  background: rgba(255, 255, 255, 0.85); /* Light mode fallback */
+  
+  /* Supports data-bs-theme internally or wrapped in dark-mode class */
+  [data-bs-theme="dark"] &,
+  :host-context([data-bs-theme="dark"]) &,
+  .dark-mode & {
+    background: rgba(33, 37, 41, 0.9); /* Dark mode equivalent */
+  }
+}

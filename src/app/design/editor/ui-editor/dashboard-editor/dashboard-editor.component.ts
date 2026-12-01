@@ -13,14 +13,14 @@ import { PlatformLocation, NgClass, NgStyle, KeyValuePipe } from '@angular/commo
 import { DashboardService } from '../../../../service/dashboard.service';
 import { CdkDragDrop, moveItemInArray, CdkDropList, CdkDrag, CdkDragHandle } from '@angular/cdk/drag-drop';
 import { GroupService } from '../../../../service/group.service';
-import { CommService } from '../../../../_shared/service/comm.service';
+import { CommService } from '../../../_service/comm.service';
 import { baseApi } from '../../../../_shared/constant.service';
 import { btoaUTF, cleanText, hashObject, splitAsList } from '../../../../_shared/utils';
 import { Observable, tap, first, share, map } from 'rxjs';
-import { EntryFilterComponent } from '../../../../_shared/component/entry-filter/entry-filter.component';
+import { EntryFilterComponent } from '../../../_component/entry-filter/entry-filter.component';
 import { NgCmComponent } from '../../../../_shared/component/ng-cm/ng-cm.component';
 import { FormsModule } from '@angular/forms';
-import { EditDashboardComponent } from '../../../../_shared/modal/edit-dashboard/edit-dashboard.component';
+import { EditDashboardComponent } from '../../../_modal/edit-dashboard/edit-dashboard.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { LookupService } from '../../../../run/_service/lookup.service';
 import { EntryService } from '../../../../run/_service/entry.service';

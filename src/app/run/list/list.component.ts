@@ -44,7 +44,7 @@ import { PageTitleComponent } from '../_component/page-title.component';
 import { StepWizardComponent } from '../_component/step-wizard.component';
 import { UserEntryFilterComponent } from '../_component/user-entry-filter/user-entry-filter.component';
 import { ViewportService } from '../../_shared/service/viewport.service';
-import { PullToRefreshDirective } from '../../_shared/directive/pull-to-refresh.directive';
+import { PullToRefreshDirective } from '../_directive/pull-to-refresh.directive';
 
 @Component({
   selector: 'app-list',

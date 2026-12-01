@@ -22,11 +22,11 @@ import { ActivatedRoute, NavigationEnd, NavigationStart, NavigationCancel, Navig
 import { UtilityService } from '../../_shared/service/utility.service';
 import { NgbCollapse, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { PlatformLocation, NgClass, NgStyle } from '@angular/common';
-import { baseApi, domainRegex, domainBase, base } from '../../_shared/constant.service';
+import { baseApi, base } from '../../_shared/constant.service';
 import { Title } from '@angular/platform-browser';
 import { lastValueFrom } from 'rxjs';
 import { PageTitleService } from '../../_shared/service/page-title-service';
-import { ServerDate, compileTpl, createProxy, deepMerge, getQuery, loadScript } from '../../_shared/utils';
+import { ServerDate, compileTpl, createProxy, deepMerge, getPath, getQuery, loadScript } from '../../_shared/utils';
 import { LogService } from '../../_shared/service/log.service';
 import { SwPush } from '@angular/service-worker';
 import { PushService } from '../../_shared/service/push.service';
@@ -117,8 +117,7 @@ export class StartComponent implements OnInit, OnDestroy {
   
   maintenance = computed(() => {
     const app = this.app();
-    const path = window.location.host;
-    return !this.editMode && !!app && !app.live && !path.includes('--dev');
+    return !this.editMode && !!app && !app.live && !this.getPath().includes('--dev');
   });
 
   baseUrl = computed(() => `${location.protocol}//${location.hostname}${location.port ? ':' + location.port : ''}/#${this.preurl()}`);
@@ -490,10 +489,7 @@ export class StartComponent implements OnInit, OnDestroy {
 
   // --- Utilities & Expressions ---
   getPath() {
-    if (window.location.host.indexOf(domainBase) > -1) {
-      return 'path:' + window.location.host.match(domainRegex)[1];
-    }
-    return 'domain:' + window.location.hostname;
+    return getPath();
   }
 
   designUrl = computed(() => {

@@ -15,11 +15,11 @@ import { AngularEditorConfig, AngularEditorModule } from '@kolkov/angular-editor
 import { NgSelectModule } from '@ng-select/ng-select';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { FormsModule } from '@angular/forms';
-import { EditRoleComponent } from '../../../_shared/modal/edit-role/edit-role.component';
+import { EditRoleComponent } from '../../_modal/edit-role/edit-role.component';
 import { EditorIdChipComponent } from '../ui-editor/editor-id-chip.component';
 import { LookupService } from '../../../run/_service/lookup.service';
 import { RunService } from '../../../run/_service/run.service';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({

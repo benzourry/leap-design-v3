@@ -16,7 +16,7 @@ import { map } from 'rxjs/operators';
 import { catchError, concatMap, EMPTY, finalize, from } from 'rxjs';
 import { FileDropPasteDirective } from '../../../_shared/directive/file-drop-paste.directive';
 import { EditorIdChipComponent } from '../ui-editor/editor-id-chip.component';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { BucketEditDialogService } from './bucket-edit-dialog.service';
 
 @Component({

@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { CommService } from '../../../_shared/service/comm.service';
+import { HttpErrorResponse } from '@angular/common/http';
+import { throwError } from 'rxjs';
+import { CommService } from '../../_service/comm.service';
 import { AssistantContextService } from './assistant-context.service';
 import { AssistantDrawerComponent } from './assistant-drawer.component';
 import { AssistantExecutorService } from './assistant-executor.service';
@@ -19,6 +21,7 @@ describe('AssistantDrawerComponent attachments', () => {
         { provide: CommService, useValue: {} },
       ],
     });
+
     component = TestBed.runInInjectionContext(() => new AssistantDrawerComponent());
   });
 
@@ -92,5 +95,58 @@ describe('AssistantDrawerComponent attachments', () => {
     expect(drop.defaultPrevented).toBeTrue();
     expect(component.attachments()).toEqual([]);
     expect(component.error()).toContain('Wait until');
+  });
+});
+
+describe('AssistantDrawerComponent context errors', () => {
+  let context: jasmine.SpyObj<AssistantContextService>;
+  let component: AssistantDrawerComponent;
+
+  beforeEach(() => {
+    context = jasmine.createSpyObj<AssistantContextService>('AssistantContextService', ['build']);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AssistantService, useValue: {} },
+        { provide: AssistantSettingsService, useValue: {} },
+        { provide: AssistantContextService, useValue: context },
+        { provide: AssistantExecutorService, useValue: {} },
+        { provide: CommService, useValue: {} },
+      ],
+    });
+    TestBed.overrideComponent(AssistantDrawerComponent, { set: { template: '' } });
+    const fixture = TestBed.createComponent(AssistantDrawerComponent);
+    fixture.componentRef.setInput('appId', 1);
+    component = fixture.componentInstance;
+    component.settings.set({
+      id: 1, name: 'Assistant', apiBaseUrl: '', model: '', additionalInstructions: '',
+      maxActions: 60, selected: true, apiKeyConfigured: true,
+    });
+    component.prompt.set('Build a form');
+  });
+
+  it('identifies a successful HTTP response that could not be parsed', async () => {
+    context.build.and.returnValue(throwError(() => new HttpErrorResponse({
+      status: 200,
+      url: 'http://localhost:8882/api/dataset/3370?token=secret',
+    })));
+
+    await component.send();
+
+    expect(component.error()).toBe(
+      'Could not read the app structure: invalid response (HTTP 200) from http://localhost:8882/api/dataset/3370.'
+    );
+    expect(component.loading()).toBeFalse();
+  });
+
+  it('identifies a failed network request', async () => {
+    context.build.and.returnValue(throwError(() => new HttpErrorResponse({
+      status: 0,
+      url: 'http://localhost:8882/api/form/3334/section',
+    })));
+
+    await component.send();
+
+    expect(component.error()).toContain('network error from http://localhost:8882/api/form/3334/section');
+    expect(component.loading()).toBeFalse();
   });
 });

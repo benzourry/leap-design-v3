@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { of, Subject } from 'rxjs';
-import { CommService } from '../../_shared/service/comm.service';
+import { CommService } from '../_service/comm.service';
 import { ToastService } from '../../_shared/service/toast-service';
 import { LookupService } from '../../run/_service/lookup.service';
 import { BucketService } from '../../service/bucket.service';

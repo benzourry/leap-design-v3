@@ -7,7 +7,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbPagination, NgbPaginationFirst, NgbPaginationLast, NgbPaginationNext, NgbPaginationPrevious } from '@ng-bootstrap/ng-bootstrap';
 import { Subscription } from 'rxjs';
 import { FilterPipe } from '../../../_shared/pipe/filter.pipe';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { ToastService } from '../../../_shared/service/toast-service';
 import { LambdaService } from '../../../service/lambda.service';
 import { LambdaEditDialogService } from './lambda-edit-dialog.service';

@@ -6,9 +6,9 @@ import { IsActiveMatchOptions, Router, RouterLink, RouterLinkActive } from '@ang
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbModal, NgbPagination, NgbPaginationFirst, NgbPaginationLast, NgbPaginationNext, NgbPaginationPrevious } from '@ng-bootstrap/ng-bootstrap';
 import { Subscription } from 'rxjs';
-import { EditRoleComponent } from '../../../_shared/modal/edit-role/edit-role.component';
+import { EditRoleComponent } from '../../_modal/edit-role/edit-role.component';
 import { FilterPipe } from '../../../_shared/pipe/filter.pipe';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { ToastService } from '../../../_shared/service/toast-service';
 import { LookupService } from '../../../run/_service/lookup.service';
 import { GroupService } from '../../../service/group.service';

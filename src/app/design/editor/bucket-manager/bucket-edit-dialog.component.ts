@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { baseApi } from '../../../_shared/constant.service';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { ToastService } from '../../../_shared/service/toast-service';
 import { RunService } from '../../../run/_service/run.service';
 import { BucketService } from '../../../service/bucket.service';

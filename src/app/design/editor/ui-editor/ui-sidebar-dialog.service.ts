@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, Injectable, InjectionToken, Injector, inject } from '@angular/core';
 import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
-import { CloneDashboardComponent } from '../../../_shared/modal/clone-dashboard/clone-dashboard.component';
-import { CloneDatasetComponent } from '../../../_shared/modal/clone-dataset/clone-dataset.component';
-import { CloneFormComponent } from '../../../_shared/modal/clone-form/clone-form.component';
-import { CloneScreenComponent } from '../../../_shared/modal/clone-screen/clone-screen.component';
-import { EditDashboardComponent } from '../../../_shared/modal/edit-dashboard/edit-dashboard.component';
-import { EditDatasetComponent } from '../../../_shared/modal/edit-dataset/edit-dataset.component';
-import { EditFormComponent } from '../../../_shared/modal/edit-form/edit-form.component';
-import { EditScreenComponent } from '../../../_shared/modal/edit-screen/edit-screen.component';
+import { CloneDashboardComponent } from '../../_modal/clone-dashboard/clone-dashboard.component';
+import { CloneDatasetComponent } from '../../_modal/clone-dataset/clone-dataset.component';
+import { CloneFormComponent } from '../../_modal/clone-form/clone-form.component';
+import { CloneScreenComponent } from '../../_modal/clone-screen/clone-screen.component';
+import { EditDashboardComponent } from '../../_modal/edit-dashboard/edit-dashboard.component';
+import { EditDatasetComponent } from '../../_modal/edit-dataset/edit-dataset.component';
+import { EditFormComponent } from '../../_modal/edit-form/edit-form.component';
+import { EditScreenComponent } from '../../_modal/edit-screen/edit-screen.component';
 
 export type UiEntityKind = 'form' | 'dataset' | 'dashboard' | 'screen';
 

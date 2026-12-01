@@ -31,7 +31,7 @@ import * as echarts from 'echarts';
 import { KeyValue, NgClass, DatePipe, KeyValuePipe, JsonPipe } from '@angular/common';
 import { lastValueFrom, Observable, of, Subscription } from 'rxjs';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { InitDirective } from '../../_shared/directive/init.directive';
+import { InitDirective } from '../_directive/init.directive';
 import { FormsModule, NgModel } from '@angular/forms';
 import { FieldEditComponent } from '../_component/field-edit-myds-ifta/field-edit.component';
 import { FieldViewComponent } from '../_component/field-view.component';

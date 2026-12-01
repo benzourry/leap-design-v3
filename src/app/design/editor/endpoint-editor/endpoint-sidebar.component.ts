@@ -5,7 +5,7 @@ import { IsActiveMatchOptions, Router, RouterLink, RouterLinkActive } from '@ang
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbPagination, NgbPaginationFirst, NgbPaginationLast, NgbPaginationNext, NgbPaginationPrevious } from '@ng-bootstrap/ng-bootstrap';
 import { Subscription } from 'rxjs';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { ToastService } from '../../../_shared/service/toast-service';
 import { EndpointService } from '../../../service/endpoint.service';
 import { SidebarCopyIdService } from '../sidebar-copy-id.service';

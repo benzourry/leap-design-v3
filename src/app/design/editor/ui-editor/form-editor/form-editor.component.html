@@ -1005,7 +1005,13 @@
             </a>
             <ng-template ngbNavContent>
               <div class="single-pane">
-                <app-icon-picker [(model)]="editSectionData.icon" [showNone]="true"></app-icon-picker>
+                @defer (on immediate) {
+                  <app-icon-picker [(model)]="editSectionData.icon" [showNone]="true"></app-icon-picker>
+                } @loading {
+                  <div role="status">Loading icons...</div>
+                } @error {
+                  <div class="text-danger" role="alert">Unable to load icons. Reload the page and try again.</div>
+                }
               </div>
             </ng-template>
           </li>
@@ -1103,7 +1109,13 @@
             <a ngbNavLink>Icons</a>
             <ng-template ngbNavContent>
               <div class="single-pane">
-                <app-icon-picker [(model)]="editTabData.x.icon" [showNone]="true"></app-icon-picker>
+                @defer (on immediate) {
+                  <app-icon-picker [(model)]="editTabData.x.icon" [showNone]="true"></app-icon-picker>
+                } @loading {
+                  <div role="status">Loading icons...</div>
+                } @error {
+                  <div class="text-danger" role="alert">Unable to load icons. Reload the page and try again.</div>
+                }
               </div>
             </ng-template>
           </li>
@@ -2976,6 +2988,7 @@
     <h4 class="modal-title">Form Audit Log</h4>
   </div>
   <div class="modal-body p-0">
+    @defer (on immediate) {
     <app-meta-trail-viewer 
       [canRevert]="true"
       [scope]="currentMetaTrailScope" 
@@ -2983,6 +2996,11 @@
       [current]="currentObj"
       (onReverted)="onTrailReverted(c)">
     </app-meta-trail-viewer>
+    } @loading {
+      <div class="p-3 text-center" role="status">Loading audit log...</div>
+    } @error {
+      <div class="p-3 text-danger" role="alert">Unable to load the audit log. Reload the page and try again.</div>
+    }
   </div>
   <div class="modal-footer justify-content-between border-top-0">
     <button type="button" class="btn btn-round" (click)="d()">Close</button>

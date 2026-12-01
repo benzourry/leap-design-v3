@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, signal, inject, ChangeDetectionStrategy, computed } from '@angular/core';
 import { ActivatedRoute, Params, Router, RouterOutlet } from '@angular/router';
-import { base, baseApi, domainBase, domainRegex } from '../../_shared/constant.service';
+import { base, baseApi } from '../../_shared/constant.service';
 import { UserService } from '../../_shared/service/user.service';
 import { RunService } from '../_service/run.service';
 import { first, lastValueFrom, tap } from 'rxjs';
@@ -12,7 +12,7 @@ import dayjs from 'dayjs';
 import 'dayjs/locale/ms-my'; // <-- Add this import
 import { LogService } from '../../_shared/service/log.service';
 import { ToastService } from '../../_shared/service/toast-service';
-import { ServerDate, deepMerge, compileTpl, loadScript, createProxy } from '../../_shared/utils';
+import { ServerDate, deepMerge, compileTpl, loadScript, createProxy, getPath } from '../../_shared/utils';
 import { EntryService } from '../_service/entry.service';
 import { RegisterComponent } from '../register/register.component';
 import { SafePipe } from '../../_shared/pipe/safe.pipe';
@@ -165,13 +165,7 @@ export class HeadlessComponent implements OnInit, OnDestroy {
     this.userService.logout();
   }
 
-  getPath() {
-    if (window.location.host.indexOf(domainBase) > -1) {
-      return 'path:' + window.location.host.match(domainRegex)[1];
-    } else {
-      return 'domain:' + window.location.hostname;
-    }
-  }
+  getPath = getPath;
 
   screen = signal<any>(null);
   maintenance = signal<boolean>(false);

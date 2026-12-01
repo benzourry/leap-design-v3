@@ -7,7 +7,7 @@ import { ActivatedRoute, IsActiveMatchOptions, NavigationEnd, Params, Router, Ro
 import { AppService } from '../../../service/app.service';
 import { ToastService } from '../../../_shared/service/toast-service';
 import { PlatformLocation } from '@angular/common';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { DatasetService } from '../../../service/dataset.service';
 import { DashboardService } from '../../../service/dashboard.service';
 import { ScreenService } from '../../../service/screen.service';

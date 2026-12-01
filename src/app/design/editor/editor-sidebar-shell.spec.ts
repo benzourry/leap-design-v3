@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { CdkDragMove } from '@angular/cdk/drag-drop';
-import { Component, signal } from '@angular/core';
+import { Component, TemplateRef, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
@@ -8,16 +8,18 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { NEVER, of } from 'rxjs';
 import { SharedModule } from '../../_shared/shared.module';
-import { SplitPaneComponent } from '../../_shared/component/split-pane/split-pane.component';
+import { SplitPaneComponent } from '../_component/split-pane/split-pane.component';
 import { LoadingService } from '../../_shared/service/loading.service';
 import { UserService } from '../../_shared/service/user.service';
 import { UtilityService } from '../../_shared/service/utility.service';
+import { ViewportService } from '../../_shared/service/viewport.service';
 import { LookupService } from '../../run/_service/lookup.service';
 import { AppService } from '../../service/app.service';
 import { CognaService } from '../../service/cogna.service';
 import { GroupService } from '../../service/group.service';
 import { LambdaService } from '../../service/lambda.service';
 import { AssistantStatusService } from './assistant/assistant-status.service';
+import { AssistantSidePanelService } from './assistant/assistant-side-panel.service';
 import { EditorSearchService } from './editor-search.service';
 import { EditorComponent } from './editor.component';
 import { UiEditorComponent } from './ui-editor/ui-editor.component';
@@ -41,6 +43,11 @@ class CognaWorkspaceStub {
 @Component({ template: '' })
 class WorkspaceStub {}
 
+@Component({ template: '<ng-template #palette><button type="button">Palette item</button></ng-template>' })
+class PaletteWorkspaceStub {
+  readonly palette = viewChild.required<TemplateRef<unknown>>('palette');
+}
+
 describe('Editor sidebar shell', () => {
   beforeEach(async () => {
     const user = { email: 'creator@example.test', manager: true };
@@ -55,6 +62,7 @@ describe('Editor sidebar shell', () => {
             { path: 'lambda', component: LambdaWorkspaceStub },
             { path: 'cogna', component: CognaWorkspaceStub },
             { path: 'lookup', component: WorkspaceStub },
+            { path: 'palette', component: PaletteWorkspaceStub },
             {
               path: 'ui', component: UiEditorComponent,
               children: [
@@ -73,6 +81,7 @@ describe('Editor sidebar shell', () => {
           getCopyRequestList: () => of({ content: [] })
         } },
         { provide: UtilityService, useValue: { testOnline$: () => of(true) } },
+        { provide: ViewportService, useValue: { isMobile: signal(false) } },
         { provide: LoadingService, useValue: { isLoadingSignal: signal(false) } },
         { provide: AssistantStatusService, useValue: { available: signal(false), check: () => {} } },
         { provide: LookupService, useValue: { getLookupList: () => of({ content: [], page: { totalElements: 0 } }) } },
@@ -97,6 +106,8 @@ describe('Editor sidebar shell', () => {
     button('Lookup').click();
     harness.detectChanges();
     button('UI').click();
+    harness.detectChanges();
+    await harness.fixture.whenStable();
     harness.detectChanges();
     const sidebar = harness.routeDebugElement!.query(By.directive(UiSidebarComponent)).componentInstance as UiSidebarComponent;
     sidebar.app = { id: 1 };
@@ -194,5 +205,23 @@ describe('Editor sidebar shell', () => {
     cogna.timeWarp.set(false);
     await harness.fixture.whenStable();
     expect((harness.routeDebugElement!.query(By.directive(CognaSidebarComponent)).componentInstance as CognaSidebarComponent).timeWarping()).toBeFalse();
+  });
+
+  it('shows a registered palette after the editor tools panel loads', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/design/1/palette', EditorComponent);
+    const workspace = harness.routeDebugElement!.query(By.directive(PaletteWorkspaceStub)).componentInstance as PaletteWorkspaceStub;
+    const panel = TestBed.inject(AssistantSidePanelService);
+    panel.registerPalette(workspace, workspace.palette());
+    panel.open('palette');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+
+    const host = harness.routeNativeElement as HTMLElement;
+    expect(host.querySelector('#palette-panel')?.textContent).toContain('Palette item');
+    panel.unregisterPalette(workspace);
+    harness.detectChanges();
+    expect(host.querySelector('#palette-panel')).toBeNull();
   });
 });

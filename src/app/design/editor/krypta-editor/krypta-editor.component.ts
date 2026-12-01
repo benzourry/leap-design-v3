@@ -15,7 +15,7 @@ import { JsonViewerComponent } from '../../../_shared/component/json-viewer/json
 import { ChangeDetectorRef } from '@angular/core';
 import { KryptaService } from '../../../service/krypta.service';
 import { LambdaService } from '../../../service/lambda.service';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { KryptaEditDialogService } from './krypta-edit-dialog.service';
 

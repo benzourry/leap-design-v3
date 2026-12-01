@@ -57,7 +57,7 @@ import { LookupService } from '../_service/lookup.service';
 import { RunService } from '../_service/run.service';
 import { MorphHtmlDirective } from '../../_shared/directive/morph-html.directive';
 import { ListComponent } from '../list/list.component';
-import { PullToRefreshDirective } from '../../_shared/directive/pull-to-refresh.directive';
+import { PullToRefreshDirective } from '../_directive/pull-to-refresh.directive';
 
 @Component({
   selector: 'app-screen',

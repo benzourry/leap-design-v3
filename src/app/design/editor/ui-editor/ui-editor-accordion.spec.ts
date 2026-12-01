@@ -9,7 +9,7 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { filter, firstValueFrom, NEVER, of, Subject } from 'rxjs';
 import { SharedModule } from '../../../_shared/shared.module';
 import { UserService } from '../../../_shared/service/user.service';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { FormService } from '../../../service/form.service';
 import { DatasetService } from '../../../service/dataset.service';
 import { DashboardService } from '../../../service/dashboard.service';

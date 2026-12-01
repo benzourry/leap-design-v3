@@ -6,7 +6,7 @@ import { NavigationEnd, provideRouter, Router } from '@angular/router';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { filter, firstValueFrom, of } from 'rxjs';
 import { SharedModule } from '../../../_shared/shared.module';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { ToastService } from '../../../_shared/service/toast-service';
 import { LambdaService } from '../../../service/lambda.service';
 import { LambdaSidebarComponent } from './lambda-sidebar.component';

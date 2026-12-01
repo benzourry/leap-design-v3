@@ -13,7 +13,7 @@ import { FormsModule } from '@angular/forms';
 import { JsonViewerComponent } from '../../../_shared/component/json-viewer/json-viewer.component';
 import { ChangeDetectorRef } from '@angular/core';
 import { EditorIdChipComponent } from '../ui-editor/editor-id-chip.component';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { EndpointEditDialogService } from './endpoint-edit-dialog.service';
 
 @Component({

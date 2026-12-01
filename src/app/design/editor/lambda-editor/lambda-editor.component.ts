@@ -20,7 +20,7 @@ import { JsonViewerComponent } from '../../../_shared/component/json-viewer/json
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MetaTrailViewerComponent } from '../../../_shared/modal/meta-trail-viewer/meta-trail-viewer.component';
 import { MetaTrailService } from '../../../service/metatrail.service';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { AssistantLocalContextService } from '../assistant/assistant-local-context.service';
 import { EditorIdChipComponent } from '../ui-editor/editor-id-chip.component';
 import { LambdaEditDialogService } from './lambda-edit-dialog.service';

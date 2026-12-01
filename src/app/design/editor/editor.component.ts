@@ -30,7 +30,7 @@ import { AssistantSidePanelService } from './assistant/assistant-side-panel.serv
 import { CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { ViewportService } from '../../_shared/service/viewport.service';
 import { EditorSearchService } from './editor-search.service';
-import { SplitPaneComponent } from '../../_shared/component/split-pane/split-pane.component';
+import { SplitPaneComponent } from '../_component/split-pane/split-pane.component';
 import { UiSidebarComponent } from './ui-editor/ui-sidebar.component';
 import { LookupSidebarComponent } from './lookup-editor/lookup-sidebar.component';
 import { MailerSidebarComponent } from './mailer-editor/mailer-sidebar.component';

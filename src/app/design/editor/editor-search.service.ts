@@ -1,7 +1,7 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, Subscription, map } from 'rxjs';
-import { CommService } from '../../_shared/service/comm.service';
+import { CommService } from '../_service/comm.service';
 import { ToastService } from '../../_shared/service/toast-service';
 import { LookupService } from '../../run/_service/lookup.service';
 import { BucketService } from '../../service/bucket.service';

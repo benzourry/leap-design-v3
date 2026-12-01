@@ -1,5 +1,6 @@
 import { formatNumber } from '@angular/common';
-import { baseApi, domainBase, domainRegex } from './constant.service';
+import { baseApi } from './constant.service';
+import { getRuntimePath } from './app-identity';
 import dayjs from 'dayjs';
 import { marked } from 'marked';
 import { icon as faIcon, IconName, IconPrefix } from '@fortawesome/fontawesome-svg-core';
@@ -672,11 +673,7 @@ export function btoaUTF(str: string, key?: string): string {
 }
 
 export function getPath() {
-  if (window.location.host.indexOf(domainBase) > -1) {
-    return 'path:' + window.location.host.match(domainRegex)[1];
-  } else {
-    return 'domain:' + window.location.hostname;
-  }
+  return getRuntimePath();
 }
 
 export function atobUTF(str, key) {

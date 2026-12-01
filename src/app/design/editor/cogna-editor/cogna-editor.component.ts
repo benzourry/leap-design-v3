@@ -26,7 +26,7 @@ import { JsonViewerComponent } from '../../../_shared/component/json-viewer/json
 import { MetaTrailViewerComponent } from '../../../_shared/modal/meta-trail-viewer/meta-trail-viewer.component';
 import { MetaTrailService } from '../../../service/metatrail.service';
 import { EditorIdChipComponent } from '../ui-editor/editor-id-chip.component';
-import { CommService } from '../../../_shared/service/comm.service';
+import { CommService } from '../../_service/comm.service';
 import { CognaEditDialogService } from './cogna-edit-dialog.service';
 
 mermaid.initialize({startOnLoad:false})
