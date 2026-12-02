@@ -181,7 +181,7 @@ export class GroupEditorComponent implements OnInit {
   user: any;
   groupId = '';
   // data = { 'list': [] };
-  pageSize = 15;
+  pageSize = 999;
   // currentPage = 1;
   // itemsPerPage = 15;
   // maxSize = 5;

@@ -12,6 +12,7 @@ interface ActionView {
   status?: string;
   error?: string;
   blockedReason?: string;
+  source?: string;
 }
 
 /**
@@ -33,6 +34,7 @@ interface ActionView {
     .step-title { font-weight: 600; font-size: .875rem; overflow-wrap: anywhere; }
     .step-detail { font-size: .78rem; color: var(--bs-secondary-color); overflow-wrap: anywhere; }
     .step-note { font-size: .78rem; font-style: italic; color: var(--bs-secondary-color); }
+    .step-source { display: block; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow: auto; }
   `],
   template: `
     @for (step of views(); track step.id) {
@@ -47,6 +49,10 @@ interface ActionView {
           <span class="step-title d-block">{{ step.title }}</span>
           @if (step.detail) {
             <span class="step-detail d-block">{{ step.detail }}</span>
+          }
+          @if (step.source) {
+            <span class="step-detail d-block">Review the Solidity source. This step saves it without compiling or deploying.</span>
+            <code class="step-source" tabindex="0">{{ step.source }}</code>
           }
           @if (step.destructive) {
             <span class="step-detail d-block text-danger">Needs your confirmation: existing content is removed.</span>
@@ -79,6 +85,7 @@ export class AssistantPlanCardComponent {
       return {
         id: action.id,
         ...view,
+        source: action.kind === 'create_krypta_contract' ? action.payload.source : undefined,
         status: result?.status,
         error: result?.error,
         blockedReason: this.blockedReasons()[action.id],
@@ -133,6 +140,7 @@ const TITLES: Record<string, { icon: string; verb: string }> = {
   remove_screen_action: { icon: 'trash', verb: 'Remove screen action' },
   update_screen: { icon: 'pen', verb: 'Change screen' },
   remove_screen: { icon: 'trash', verb: 'Delete screen' },
+  create_krypta_contract: { icon: 'code', verb: 'Create Krypta contract' },
   create_lambda: { icon: 'code', verb: 'Create lambda' },
   update_lambda: { icon: 'pen', verb: 'Change lambda' },
   remove_lambda: { icon: 'trash', verb: 'Remove lambda' },

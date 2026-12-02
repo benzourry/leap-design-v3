@@ -19,7 +19,6 @@ import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, OnInit }
 import { ActivatedRoute } from '@angular/router';
 import { OAUTH } from '../_shared/constant.service';
 import { UserService } from '../_shared/service/user.service';
-import { btoaUTF } from '../_shared/utils';
 import { FormsModule } from '@angular/forms';
 import { NgClass } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -75,23 +74,18 @@ export class LoginComponent implements OnInit {
         next: (res) => {
           var token = res.accessToken;
           if (token !== undefined && token !== null) {
-            var auth = {
-              accessToken: token
-            };
-            window.localStorage.setItem("auth", btoaUTF(JSON.stringify(auth),null));
-            fetch(OAUTH.USER_URI, { headers: { 'Authorization': 'Bearer ' + token } })
-              .then(res => res.json())
-              .then(json => {
-                // console.log(json);
-                if (!json.error) {
-                  window.localStorage.setItem("user", btoaUTF(JSON.stringify(json),null));
-                  window.location.href = window.localStorage.getItem("redirect") ? "/#" + window.localStorage.getItem("redirect") : OAUTH.FINAL_URI;
-                } else {
-                  alert(json.error);
-                  this.error = json.error;
-                  this.cdr.detectChanges();
-                }
-              });
+            this.userService.setAuth({ accessToken: token });
+            this.userService.loadCreator().subscribe({
+              next: () => {
+                window.location.href = window.localStorage.getItem("redirect")
+                  ? "/#" + window.localStorage.getItem("redirect")
+                  : OAUTH.FINAL_URI;
+              },
+              error: (err) => {
+                this.error = err.error || { message: 'Unable to load account details' };
+                this.cdr.detectChanges();
+              }
+            });
 
           } else {
             this.error = { message: "Problem authenticating" };

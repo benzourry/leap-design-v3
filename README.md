@@ -109,6 +109,11 @@ with its saved base URL. If model discovery is unavailable, enter the model name
 Discovery sends the key to the configured URL from the backend; deployments should restrict
 creator access and backend outbound network access appropriately.
 
+The AI assistant can propose a new Krypta contract using Solidity 0.8.19. Applying the
+reviewed plan saves the source only; review and compile it in Krypta, and audit it before
+deployment. Deployments with a custom assistant action schema must include
+`create_krypta_contract` with `name` and `source` payload fields.
+
 
 ## ⚙️ LEAP Lambda (Function-as-a-Service)
 - Lightweight serverless environment for building custom logic.

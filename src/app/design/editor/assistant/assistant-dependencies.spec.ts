@@ -50,4 +50,16 @@ describe('assistant action dependencies', () => {
     expect(analyzeAssistantActionDependencies(actions).blockedReasons.has('add_section')).toBeTrue();
     expect(getDefaultAssistantActionSelection(actions)).toEqual(['create_form']);
   });
+
+  it('tracks screen action references in content as prerequisites', () => {
+    const actions: AssistantAction[] = [
+      { id: 'open_form', kind: 'add_screen_action', payload: { screenRef: '90', label: 'Open', nextType: 'form', targetRef: '2' } },
+      { id: 'update', kind: 'update_screen', payload: { screenRef: '90', content: `<a href="{{$go['$open_form']}}">Open</a>` } },
+    ];
+
+    expect(getAssistantActionBlockReason('update', actions, [])).toContain('Open');
+    expect([...getAssistantActionDescendants('open_form', actions)]).toEqual(['open_form', 'update']);
+    expect(getDefaultAssistantActionSelection(actions)).toEqual(['open_form', 'update']);
+    expect(analyzeAssistantActionDependencies([...actions].reverse()).blockedReasons.has('update')).toBeTrue();
+  });
 });

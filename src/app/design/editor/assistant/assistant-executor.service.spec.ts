@@ -1,11 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { DashboardService } from '../../../service/dashboard.service';
 import { DatasetService } from '../../../service/dataset.service';
 import { FormService } from '../../../service/form.service';
 import { ScreenService } from '../../../service/screen.service';
 import { AppService } from '../../../service/app.service';
 import { LambdaService } from '../../../service/lambda.service';
+import { KryptaService } from '../../../service/krypta.service';
 import { MailerService } from '../../../service/mailer.service';
 import { LookupService } from '../../../run/_service/lookup.service';
 import { AssistantExecutorService } from './assistant-executor.service';
@@ -16,6 +17,7 @@ describe('AssistantExecutorService', () => {
   let appService: jasmine.SpyObj<AppService>;
   let screenService: jasmine.SpyObj<ScreenService>;
   let lambdaService: jasmine.SpyObj<LambdaService>;
+  let kryptaService: jasmine.SpyObj<KryptaService>;
   let mailerService: jasmine.SpyObj<MailerService>;
   let lookupService: jasmine.SpyObj<LookupService>;
 
@@ -96,6 +98,8 @@ describe('AssistantExecutorService', () => {
       binds: lambda.binds?.map((binding, index) => ({ id: binding.id ?? 702 + index, ...binding })),
     }));
     lambdaService.deleteLambda.and.returnValue(of({}));
+    kryptaService = jasmine.createSpyObj<KryptaService>('KryptaService', ['saveContract']);
+    kryptaService.saveContract.and.returnValue(of({ id: 101 }));
     mailerService = jasmine.createSpyObj<MailerService>('MailerService', ['save', 'getMailer', 'deleteMailer']);
     mailerService.getMailer.and.returnValue(of({
       id: 80, appId: 2, name: 'Approved', subject: 'Old', content: '<p>Old</p>', enabled: 1,
@@ -128,10 +132,42 @@ describe('AssistantExecutorService', () => {
         { provide: ScreenService, useValue: screenService },
         { provide: AppService, useValue: appService },
         { provide: LambdaService, useValue: lambdaService },
+        { provide: KryptaService, useValue: kryptaService },
         { provide: MailerService, useValue: mailerService },
         { provide: LookupService, useValue: lookupService },
       ],
     });
+  });
+
+  it('saves approved Krypta contract source without compiling or deploying', async () => {
+    const source = '// pragma solidity 0.9.0;\npragma solidity 0.8.19;\ncontract Registry {}';
+    const result = await TestBed.inject(AssistantExecutorService).apply(2, [{
+      id: 'contract', kind: 'create_krypta_contract', payload: { name: 'Registry', source },
+    }], { email: 'creator@example.com' });
+
+    expect(result.failed).toBe(0);
+    expect(result.results[0].entityId).toBe(101);
+    expect(kryptaService.saveContract).toHaveBeenCalledOnceWith('creator@example.com', 2, {
+      name: 'Registry', sol: source,
+    });
+  });
+
+  it('rejects missing, newer, range and conflicting Solidity pragmas before saving', async () => {
+    const sources = [
+      'contract Registry {}',
+      'pragma solidity 0.8.20; contract Registry {}',
+      'pragma solidity ^0.8.19; contract Registry {}',
+      'pragma solidity 0.8.19; pragma solidity 0.8.20; contract Registry {}',
+      '// pragma solidity 0.8.19;\ncontract Registry {}',
+    ];
+    for (const source of sources) {
+      const result = await TestBed.inject(AssistantExecutorService).apply(2, [{
+        id: 'contract', kind: 'create_krypta_contract', payload: { name: 'Registry', source },
+      }], { email: 'creator@example.com' });
+      expect(result.failed).toBe(1);
+      expect(result.results[0].error).toContain('pragma solidity 0.8.19');
+    }
+    expect(kryptaService.saveContract).not.toHaveBeenCalled();
   });
 
   it('resolves and updates an item from the form item endpoint', async () => {
@@ -221,6 +257,72 @@ describe('AssistantExecutorService', () => {
         comps: [{ type: 'dataset', screenId: 50 }],
       },
     }));
+  });
+
+  it('uses the saved screen action ID in generated links and popup calls', async () => {
+    const result = await TestBed.inject(AssistantExecutorService).apply(2, [
+      {
+        id: 'open_form',
+        kind: 'add_screen_action',
+        payload: { screenRef: '90', label: 'Buka borang', nextType: 'form', targetRef: '2' },
+      },
+      {
+        id: 'update_screen',
+        kind: 'update_screen',
+        payload: {
+          screenRef: '90',
+          content: `<a href="{{$go['$open_form']}}">Open</a><button onclick='$popup["$open_form"]()'>Open</button>`,
+        },
+      },
+    ], { email: 'creator@example.com' });
+
+    expect(result.failed).toBe(0);
+    expect(screenService.saveAction).toHaveBeenCalledWith(90, jasmine.objectContaining({ next: 2 }));
+    expect(screenService.saveScreen).toHaveBeenCalledWith(2, jasmine.objectContaining({
+      data: jasmine.objectContaining({
+        content: `<a href="{{$go['92']}}">Open</a><button onclick='$popup["92"]()'>Open</button>`,
+      }),
+    }));
+  });
+
+  it('creates a screen before linking its newly created action', async () => {
+    const result = await TestBed.inject(AssistantExecutorService).apply(2, [
+      { id: 'screen', kind: 'create_screen', payload: { title: 'Home', type: 'static', content: '<p>Home</p>' } },
+      { id: 'open_form', kind: 'add_screen_action', payload: { screenRef: '$screen', label: 'Open', nextType: 'form', targetRef: '2' } },
+      { id: 'update', kind: 'update_screen', payload: { screenRef: '$screen', content: `<a href="{{$go['$open_form']}}">Open</a>` } },
+    ], { email: 'creator@example.com' });
+
+    expect(result.failed).toBe(0);
+    expect(screenService.saveScreen.calls.mostRecent().args[1].data.content).toBe(`<a href="{{$go['92']}}">Open</a>`);
+  });
+
+  it('does not save a link if its action failed or belongs to another screen', async () => {
+    screenService.saveAction.and.returnValue(throwError(() => new Error('Save failed')));
+    const actions = [
+      { id: 'open_form', kind: 'add_screen_action' as const, payload: { screenRef: '90', label: 'Open', nextType: 'form', targetRef: '2' } },
+      { id: 'update', kind: 'update_screen' as const, payload: { screenRef: '90', content: `{{$go['$open_form']}}` } },
+    ];
+    const failed = await TestBed.inject(AssistantExecutorService).apply(2, actions, { email: 'creator@example.com' });
+    expect(failed.failed).toBe(2);
+    expect(screenService.saveScreen).not.toHaveBeenCalled();
+
+    screenService.saveAction.and.returnValue(of({ id: 92 }));
+    actions[1].payload.screenRef = '91';
+    const wrongScreen = await TestBed.inject(AssistantExecutorService).apply(2, actions, { email: 'creator@example.com' });
+    expect(wrongScreen.failed).toBe(1);
+    expect(screenService.saveScreen).not.toHaveBeenCalled();
+  });
+
+  it('rejects action labels rather than saving nonfunctional links', async () => {
+    const result = await TestBed.inject(AssistantExecutorService).apply(2, [{
+      id: 'update',
+      kind: 'update_screen',
+      payload: { screenRef: '90', content: `{{$go['buka_borang']}}` },
+    }], { email: 'creator@example.com' });
+
+    expect(result.failed).toBe(1);
+    expect(result.results[0].error).toContain('must use an action ID');
+    expect(screenService.saveScreen).not.toHaveBeenCalled();
   });
 
   it('validates templates with scoped expressions without executing them', async () => {

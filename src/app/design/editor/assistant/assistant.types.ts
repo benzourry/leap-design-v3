@@ -53,6 +53,7 @@ export type AssistantActionKind =
   | 'remove_screen_action'
   | 'update_screen'
   | 'remove_screen'
+  | 'create_krypta_contract'
   | 'create_lambda'
   | 'update_lambda'
   | 'remove_lambda'
@@ -606,6 +607,11 @@ export interface RemoveScreenAction extends ActionBase {
   payload: { screenRef: EntityRef };
 }
 
+export interface CreateKryptaContractAction extends ActionBase {
+  kind: 'create_krypta_contract';
+  payload: { name: string; source: string };
+}
+
 export interface CreateLambdaAction extends ActionBase {
   kind: 'create_lambda';
   payload: {
@@ -784,6 +790,7 @@ export type AssistantAction =
   | RemoveScreenActionAction
   | UpdateScreenAction
   | RemoveScreenAction
+  | CreateKryptaContractAction
   | CreateLambdaAction
   | UpdateLambdaAction
   | RemoveLambdaAction
@@ -1035,6 +1042,7 @@ export interface AssistantChanged {
   screens: number;
   navigation: number;
   lambdas: number;
+  kryptaContracts: number;
   emailTemplates: number;
   lookups: number;
 }

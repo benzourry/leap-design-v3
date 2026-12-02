@@ -60,6 +60,7 @@ const KNOWN_KINDS: AssistantActionKind[] = [
   'remove_screen_action',
   'update_screen',
   'remove_screen',
+  'create_krypta_contract',
   'create_lambda',
   'update_lambda',
   'remove_lambda',

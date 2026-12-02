@@ -580,6 +580,10 @@ export class AssistantDrawerComponent implements OnInit {
     }
     if (summary.navigation) this.commService.emitChange({ key: 'assistant-navi', value: true });
     if (summary.lambdas) this.commService.emitChange({ key: 'assistant-lambda', value: true });
+    if (summary.kryptaContracts) {
+      this.commService.emitChange({ key: 'krypta-contract-list-changed', appId: this.appId() });
+      this.commService.emitChange({ key: 'editor-search-refresh', category: 'kryptaContract' });
+    }
     if (summary.emailTemplates) this.commService.emitChange({ key: 'assistant-mailer', value: true });
     if (summary.lookups) this.commService.emitChange({ key: 'assistant-lookup', value: true });
   }
@@ -647,7 +651,7 @@ function friendlyAssistantWarning(warning: string): string {
 function summarize(outcome: AssistantApplyResult): AssistantChanged {
   const changed: AssistantChanged = {
     forms: 0, datasets: 0, dashboards: 0, screens: 0, navigation: 0, lambdas: 0,
-    emailTemplates: 0, lookups: 0,
+    emailTemplates: 0, lookups: 0, kryptaContracts: 0,
   };
   for (const result of outcome.results) {
     if (result.status !== 'done') continue;
@@ -709,6 +713,9 @@ function summarize(outcome: AssistantApplyResult): AssistantChanged {
       case 'add_lambda_binding':
       case 'remove_lambda_binding':
         changed.lambdas++;
+        break;
+      case 'create_krypta_contract':
+        changed.kryptaContracts++;
         break;
       case 'create_email_template':
       case 'update_email_template':

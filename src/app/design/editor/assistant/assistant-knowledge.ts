@@ -347,8 +347,17 @@ Data variables available in expressions:
   $$_           current entry approval object
   $             current entry data
   $prev$        previous entry data
-  $go['actionId']       URL for a configured screen action
-  $popup['actionId']()  opens the configured action in a popup
+  $go['3']       URL for screen action ID 3 (not its label or target form ID)
+  $popup['3']()  opens screen action ID 3 in a popup
+
+Screen action references in a plan:
+  For an existing action, use its numeric screen.actions ID, e.g. {{$go['3']}}.
+  For an action created earlier in this plan with step ID open_form, use
+  {{$go['$open_form']}} or $popup['$open_form'](); the browser replaces $open_form
+  with the saved screen action ID. Add the action before update_screen. For a new
+  screen, create_screen first without that link, then add_screen_action, then
+  update_screen with the complete content and the plan reference.
+  Never use the action label, the form ID, or an invented ID as the action key.
 
 Screen-type binding rules:
   page          The template renders one loaded entry. Use $.<fieldCode> for a field in
@@ -404,15 +413,15 @@ JavaScript:
   or raw JavaScript statements in content. If screen initialization JavaScript is needed,
   put it in the action's f field, which is stored at screen.data.f (Screen Init Function).
   For update_screen, omit f unless changing the init function; omitted fields preserve existing data.
-  Use supported Reka expressions and event bindings (for example onclick="$popup['edit']()")
+  Use supported Reka expressions and event bindings (for example onclick="$popup['4']()")
   only for template interactions. Do not use them to embed initialization code.
 
 Example list screen (content itself is the per-entry template):
   <div class="card p-2 mb-2">
     <strong>{{ $.code }}</strong> &mdash; {{ $.status.name }}
     <span>Request #{{ $_.id }}</span>
-    <a class="btn btn-sm btn-outline-primary" href="{{$go['view']}}">Open</a>
-    <button class="btn btn-sm btn-outline-secondary" onclick="$popup['edit']()">Edit</button>
+    <a class="btn btn-sm btn-outline-primary" href="{{$go['3']}}">Open</a>
+    <button class="btn btn-sm btn-outline-secondary" onclick="$popup['4']()">Edit</button>
   </div>
 
 Rules:
@@ -689,6 +698,7 @@ export function assistantKnowledge() {
     lambdaScriptingReference: LAMBDA_SCRIPTING_REFERENCE,
     emailAssignment: 'Assign email template ids through form.addMailer/updateMailer/retractMailer/deleteMailer/updateApprovalMailer, tier.submitMailer/assignMailer/resubmitMailer, or tierAction.mailer.',
     lambdaAuthoring: 'Lambda source is stored in data.f. Inspect lambdaScriptingReference for exact syntax. Check the selected Lambda binds rather than assuming runtime availability. If generated source uses a symbol whose binding is missing, include add_lambda_binding; for a new Lambda include it in create_lambda.binds. The executor also verifies the final source and adds missing required bindings, but the plan should remain explicit and accurate. Use exact binding types and set sourceRef for dataset_<id>, lookup_<id>, and dashboard_<id>. Globals without a binding in the reference need none.',
+    kryptaContractAuthoring: 'For a new Krypta contract use create_krypta_contract with name and complete Solidity source. Use exactly pragma solidity 0.8.19; and only features supported by 0.8.19. Provide one self-contained deployable contract with no imports or other contracts, interfaces, or libraries. Saving does not compile or deploy; tell the creator to review and compile in Krypta, and audit before deployment.',
     screenDsl: SCREEN_DSL_CHEATSHEET,
   };
 }

@@ -18,7 +18,6 @@ import { Title } from '@angular/platform-browser';
 import { baseApi, domainBase } from '../../_shared/constant.service';
 import { debounceTime, distinctUntilChanged, filter, map, Observable, OperatorFunction, switchMap, tap, of } from 'rxjs';
 import Fuse from 'fuse.js';
-import { atobUTF } from '../../_shared/utils';
 import { LoadingService } from '../../_shared/service/loading.service';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -254,8 +253,9 @@ export class EditorComponent implements OnInit {
 
     runApp() {
         let runas = this.user().email;
-        if (localStorage.getItem("user-"+this.appId)) {
-            runas = JSON.parse(atobUTF(localStorage.getItem("user-"+this.appId), null)).email;
+        const debugAppId = localStorage.getItem('debugAppId');
+        if (debugAppId === String(this.appId)) {
+            runas = localStorage.getItem(`debugEmail-${this.appId}`) || runas;
         }
 
         runas = prompt("Run preview as (email): ", runas);

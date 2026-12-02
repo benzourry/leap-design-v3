@@ -17,33 +17,96 @@
 
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
-import { HttpClient } from '@angular/common/http';
-import { Observable, of } from 'rxjs';
+import { HttpClient, HttpContext, HttpContextToken } from '@angular/common/http';
+import { Observable, of, throwError } from 'rxjs';
 import { base, OAUTH } from '../constant.service';
-import { first, tap } from 'rxjs/operators';
-import { atobUTF, btoaUTF } from '../utils';
+import { catchError, finalize, first, map, shareReplay, switchMap, tap } from 'rxjs/operators';
+import { atobUTF } from '../utils';
 // declare let OAUTH: any;
 // import { NgxPermissionsService } from 'ngx-permissions';
+
+export const SKIP_IMPERSONATION = new HttpContextToken<boolean>(() => false);
+
+function creatorContext(): HttpContext {
+  return new HttpContext().set(SKIP_IMPERSONATION, true);
+}
 
 @Injectable({
   providedIn: 'root'
 })
 export class UserService {
 
-  user: Observable<any>;
+  user: Observable<any> = of(null);
+  private auth: any = null;
+  private creator: any = null;
+  private legacyMigration: Observable<boolean> | null = null;
+  private restoreRequest: Observable<boolean> | null = null;
 
   base = base;
 
   constructor(private router: Router,
-    private http: HttpClient) { }
+    private http: HttpClient) {
+    const storedAuth = localStorage.getItem('auth');
+    let legacyAuth: any = null;
+    if (storedAuth) {
+      try {
+        legacyAuth = JSON.parse(atobUTF(storedAuth, null));
+      } catch {
+        try {
+          legacyAuth = JSON.parse(storedAuth);
+        } catch {
+          console.warn('Discarding invalid saved authentication state');
+        }
+      }
+    }
+
+    localStorage.removeItem('creator');
+    localStorage.removeItem('user');
+    const previousDebugAppId = localStorage.getItem('debugAppId');
+    const previousDebugEmail = localStorage.getItem('debugEmail');
+    if (previousDebugAppId && previousDebugEmail) {
+      localStorage.setItem(`debugEmail-${previousDebugAppId}`, previousDebugEmail);
+    }
+    localStorage.removeItem('debugEmail');
+    for (let index = localStorage.length - 1; index >= 0; index--) {
+      const key = localStorage.key(index);
+      if (key?.startsWith('user-')) {
+        localStorage.removeItem(key);
+      }
+    }
+
+    if (legacyAuth?.accessToken || legacyAuth?.apiKey) {
+      this.legacyMigration = this.http.post<any>(`${this.base}/auth/session`, legacyAuth, {
+        withCredentials: true, context: creatorContext()
+      })
+        .pipe(
+          tap(auth => {
+            this.setAuth(auth);
+            localStorage.removeItem('auth');
+          }),
+          map(() => true),
+          catchError(error => {
+            if (error.status === 401) {
+              localStorage.removeItem('auth');
+              return of(false);
+            }
+            return throwError(() => error);
+          }),
+          finalize(() => this.legacyMigration = null),
+          shareReplay(1)
+        );
+    } else if (storedAuth) {
+      localStorage.removeItem('auth');
+    }
+  }
 
 
   public isLoggedIn(): boolean {
-    return !!localStorage.getItem("auth");
+    return !!this.auth;
   }
 
   login(cred: any) {
-    return this.http.post<any>(`${this.base}/auth/login`, cred);
+    return this.http.post<any>(`${this.base}/auth/login`, cred, { context: creatorContext() });
   }
 
   register(cred: any) {
@@ -59,67 +122,99 @@ export class UserService {
   }
 
   setUser(user) {
-    window.localStorage.setItem("user", btoaUTF(JSON.stringify(user),null));
+    this.user = of(user);
   }
 
-  /**
-   * 
-   * if (user ada dlm localstorage){
-   *    return user-info-uri?token
-   *      - success
-   *      - error : LOGIN
-   * }else(user xda dlm localstorage){
-   *    if (auth ada dlm localstorage){
-   *       return user-info-uri?token
-   *          - success
-   *          - error : LOGIN
-   *    }else (auth xda dlm localstorage){
-   *       LOGIN
-   *    }
-   * }
-   */
+  setAuth(auth: any) {
+    this.auth = auth;
+  }
 
-  getCreator(): Observable<any> {
-    // let rt: Observable<any>;
-    let server = localStorage.getItem('server');
+  setCreator(creator: any) {
+    this.creator = creator;
+    this.user = of(creator);
+  }
 
-    if (localStorage.getItem("creator")) {
-      var userStr = atobUTF(localStorage.getItem("creator"),null);
-      // var access_token = this.getToken();
-      this.user = of(JSON.parse(userStr));
-      return this.user;
-    } else {
-      if (!localStorage.getItem("auth")) {
-        // this.router.navigate(['/login']);
-        window.location.href = OAUTH.AUTH_URI + "/" + server + "?redirect_uri=" + OAUTH.CALLBACK;
-        return of();
-        // location.href = OAUTH[server].AUTH_URI+"?client_id=" + OAUTH[server].CLIENT_ID + "&response_type=token&scope="+OAUTH[server].SCOPE+"&redirect_uri="+OAUTH.CALLBACK;
-      } else {
-        var keyType, keyValue;
-        var auth = this.getAuth();
-        if (auth.accessToken){
-          keyType = "access_token";
-          keyValue = auth.accessToken;
-        }else{
-          keyType = "api_key";
-          keyValue = auth.apiKey;
-        }
-        // this.router.navigate(['/login']);
-        // var access_token = this.getToken();
-        return this.http.get<any>(`${OAUTH.USER_URI}?${keyType}=${keyValue}`)
-          .pipe(
-            tap({
-              next: (res) => {
-                window.localStorage.setItem("creator", btoaUTF(JSON.stringify(res),null));
-                this.user = of(res);
-                // window.localStorage.removeItem("userexp");
-              }, error: () => {
-                window.location.href = OAUTH.AUTH_URI + "/" + server + "?redirect_uri=" + OAUTH.CALLBACK;
-              }
-            }), first()
-          );
-      }
+  restoreSession(): Observable<boolean> {
+    if (this.auth) {
+      return of(true);
     }
+    if (this.legacyMigration) {
+      return this.legacyMigration.pipe(
+        switchMap(migrated => migrated ? of(true) : this.restoreCookieSession())
+      );
+    }
+    return this.restoreCookieSession();
+  }
+
+  private restoreCookieSession(): Observable<boolean> {
+    if (this.auth) {
+      return of(true);
+    }
+    if (!this.restoreRequest) {
+      this.restoreRequest = this.http.get<any>(`${this.base}/auth/session`, {
+        withCredentials: true, context: creatorContext()
+      })
+        .pipe(
+          tap(auth => this.setAuth(auth)),
+          map(() => true),
+          catchError((error) => error.status === 401
+            ? of(false)
+            : throwError(() => error)),
+          finalize(() => this.restoreRequest = null),
+          shareReplay(1)
+        );
+    }
+    return this.restoreRequest;
+  }
+
+  establishSession(credentials: { accessToken?: string; apiKey?: string }): Observable<any> {
+    return this.http.post<any>(`${this.base}/auth/session`, credentials, {
+      withCredentials: true, context: creatorContext()
+    })
+      .pipe(tap(auth => this.setAuth(auth)));
+  }
+
+  exchangeProviderToken(accessToken: string, provider: string): Observable<any> {
+    return this.http.post<any>(OAUTH.TOKEN_GET, { accessToken, provider }, {
+      withCredentials: true, context: creatorContext()
+    });
+  }
+
+  loadCreator(appId?: number): Observable<any> {
+    const url = appId == null ? OAUTH.USER_URI : `${OAUTH.USER_URI}?appId=${appId}`;
+    return this.http.get<any>(url, { withCredentials: true, context: creatorContext() }).pipe(
+      tap(creator => this.setCreator(creator))
+    );
+  }
+
+  /** Fetches the creator profile using the cookie-backed session. */
+  getCreator(): Observable<any> {
+    if (this.creator) {
+      return of(this.creator);
+    }
+    const server = localStorage.getItem('server');
+    return this.restoreSession().pipe(
+      switchMap((isLoggedIn) => {
+        if (!isLoggedIn) {
+          if (server) {
+            window.location.href = `${OAUTH.AUTH_URI}/${server}?redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`;
+          } else {
+            this.router.navigate(['/login']);
+          }
+          return of(undefined);
+        }
+        return this.loadCreator().pipe(first());
+      }),
+      tap({
+        error: () => {
+          if (server) {
+            window.location.href = `${OAUTH.AUTH_URI}/${server}?redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`;
+          } else {
+            this.router.navigate(['/login']);
+          }
+        }
+      })
+    );
   }
 
   // getUserProd(): Observable<any> {
@@ -169,13 +264,14 @@ export class UserService {
    * Ensure get fresh userinfo with user debug endpoint
    */
   getUser(): Observable<any> {
-    const server = localStorage.getItem('server');
     const debugAppId = +localStorage.getItem('debugAppId');
-    const user = localStorage.getItem('user-'+debugAppId)??localStorage.getItem('creator');
-    const userStr = atobUTF(user,null);
-    let userObj = JSON.parse(userStr);
-
-    return this.getUserDebug(userObj.email, debugAppId);
+    const debugEmail = localStorage.getItem(`debugEmail-${debugAppId}`);
+    if (debugEmail) {
+      return this.getUserDebug(debugEmail, debugAppId);
+    }
+    return this.getCreator().pipe(
+      switchMap(creator => this.getUserDebug(creator.email, debugAppId))
+    );
   }
 
   // getUserDebug(email: string, appId: number): Observable<any> {
@@ -218,27 +314,14 @@ export class UserService {
   // }
 
   getUserDebug(email: string, appId: number): Observable<any> {
-    let server = localStorage.getItem('server');
-
-    if (!localStorage.getItem("auth")) {
+    if (!this.getAuth()) {
       this.router.navigate(['/login']);
       return of();
     } else {
       
-      // 1. Save these in localStorage so the Interceptor uses them 
-      // once the user navigates into the /run/ or /embed/ environment.
+      // Keep impersonation context available while navigating into Run/Embed.
       window.localStorage.setItem("debugAppId", String(appId));
-      window.localStorage.setItem("debugEmail", email);
-
-      var keyType, keyValue;
-      var auth = this.getAuth();
-      if (auth.accessToken){
-        keyType = "access_token";
-        keyValue = auth.accessToken;
-      }else{
-        keyType = "api_key";
-        keyValue = auth.apiKey;
-      }
+      window.localStorage.setItem(`debugEmail-${appId}`, email);
 
       // 2. We must manually attach the impersonation headers for THIS specific request,
       // because the user hasn't been routed to /run/ yet, so the interceptor won't do it.
@@ -248,12 +331,13 @@ export class UserService {
       };
 
       // 3. Notice we changed OAUTH.USER_URI_DEBUG back to the standard OAUTH.USER_URI (/user/me)
-      return this.http.get<any>(`${OAUTH.USER_URI}?appId=${appId}&${keyType}=${keyValue}`, { headers: impersonationHeaders })
+      return this.http.get<any>(`${OAUTH.USER_URI}?appId=${appId}`, {
+        headers: impersonationHeaders,
+        withCredentials: true
+      })
         .pipe(
           tap({
             next: (res) => {
-              // 4. Save the simulated user profile
-              window.localStorage.setItem("user-" + appId, btoaUTF(JSON.stringify(res), null));
               this.user = of(res);
             }, error: () => {
               // Error handling
@@ -268,33 +352,41 @@ export class UserService {
   }
 
   getAuth() {
-    try {
-      return JSON.parse(atobUTF(localStorage.getItem("auth"), null));
-    } catch {
-      // Optional: If you want to restore your router redirect, do it here!
-      // this.router.navigate(['/login']);
-      return null;
-    }
+    return this.auth;
   }
 
   getActualUser() {
-    try {
-      return JSON.parse(atobUTF(localStorage.getItem("creator"), null));
-    } catch {
-      return null;
-    }
+    return this.creator;
   }
 
   public clearStorage(attr) {
-    attr.split(',').forEach(att => {
+    const attributes = attr.split(',').map(att => att.trim());
+    attributes.forEach(att => {
       localStorage.removeItem(att);
     });
+    if (attributes.includes('auth')) {
+      this.auth = null;
+    }
+    if (attributes.includes('creator')) {
+      this.creator = null;
+    }
+    if (attributes.includes('user')) {
+      for (let index = localStorage.length - 1; index >= 0; index--) {
+        const key = localStorage.key(index);
+        if (key?.startsWith('user-')) {
+          localStorage.removeItem(key);
+        }
+      }
+    }
   }
 
   public logout() {
-    this.clearStorage('auth,user,d_user,server,pushDismissed');
+    this.clearStorage('auth,creator,user,d_user,server,pushDismissed');
+    this.user = of(null);
 
-    this.http.post(`${base}/oauth2/logout`, {}).subscribe({
+    this.http.post(`${base}/oauth2/logout`, {}, {
+      withCredentials: true, context: creatorContext()
+    }).subscribe({
       next: () => this.router.navigate(['/login']),
       error: () => this.router.navigate(['/login']) // Still navigate on error
     });

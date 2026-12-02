@@ -62,6 +62,8 @@ export class KryptaEditorComponent implements OnInit {
                 this.contract = change.contract;
                 this.loadContractList(this.pageNumber);
                 this.cdr.markForCheck();
+            } else if (change?.key === 'krypta-contract-list-changed' && String(change.appId) === String(this.appId)) {
+                this.loadContractList(this.pageNumber);
             }
         });
         this.location.onPopState(() => {

@@ -335,6 +335,8 @@ describe('AssistantContextService', () => {
       TestBed.inject(AssistantContextService).build({ id: 1 }, { screenId: 88 })
     );
     const guidance = String(context.knowledge['screenDsl']);
+    expect(guidance).toContain("{{$go['$open_form']}}");
+    expect(guidance).toContain("{{$go['3']}}");
     expect(guidance).toContain('{{$.fieldCode.name}}');
     expect(guidance).toContain('<x-foreach $="option of $.fieldCode"><span>{{option.name}}</span></x-foreach>');
     expect(guidance).toContain('{{$.fileField|src}}');

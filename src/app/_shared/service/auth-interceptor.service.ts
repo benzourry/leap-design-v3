@@ -2,8 +2,7 @@ import { HttpInterceptor, HttpRequest, HttpHandler, HttpEvent, HttpErrorResponse
 import { Observable } from "rxjs";
 import { tap } from "rxjs/operators";
 import { Injectable } from "@angular/core";
-import { UserService } from './user.service';
-import { atobUTF } from "../utils";
+import { SKIP_IMPERSONATION, UserService } from './user.service';
 import { base } from "../constant.service";
 
 @Injectable()
@@ -14,41 +13,31 @@ export class AuthenticationInterceptor implements HttpInterceptor {
     
     const isInternalApi = req.url.indexOf(base) > -1;
     
-    if (isInternalApi && !req.headers.get("clear")) {
-      let authHeader = null;
+    if (isInternalApi) {
+      const headersToSet: Record<string, string> = {};
+      const auth = this.userService.getAuth();
+      const authHeader = auth?.accessToken
+        ? `Bearer ${auth.accessToken}`
+        : auth?.apiKey
+          ? `ApiKey ${auth.apiKey}`
+          : null;
 
-      // 1. ALWAYS get the standard Creator/Base token
-      if (localStorage.getItem("auth")) {
-        try {
-          const authStr = atobUTF(localStorage.getItem("auth"), null);
-          const parsedAuth = JSON.parse(authStr);
-          authHeader = parsedAuth.accessToken ? `Bearer ${parsedAuth.accessToken}` : `ApiKey ${parsedAuth.apiKey}`;
-        } catch (e) {
-          console.error("Failed to parse standard auth", e);
+      if (!req.headers.get("clear") && authHeader) {
+        headersToSet.Authorization = authHeader;
+      }
+
+      const currentUrl = window.location.href;
+      const isRunEnvironment = currentUrl.includes('/run/') || currentUrl.includes('/embed/');
+      if (!req.headers.get("clear") && isRunEnvironment && !req.context.get(SKIP_IMPERSONATION)) {
+        const debugAppId = localStorage.getItem("debugAppId");
+        const debugEmail = debugAppId ? localStorage.getItem(`debugEmail-${debugAppId}`) : null;
+        if (debugAppId && debugEmail) {
+          headersToSet['X-Impersonate-User'] = debugEmail;
+          headersToSet['X-Impersonate-App'] = debugAppId;
         }
       }
 
-      if (authHeader) {
-        // 2. Check if we are in the Run/Preview environment
-        const currentUrl = window.location.href;
-        const isRunEnvironment = currentUrl.includes('/run/') || currentUrl.includes('/embed/');
-        
-        let headersToSet: any = { Authorization: authHeader };
-
-        // 3. If in Run Mode, attach the impersonation headers
-        if (isRunEnvironment) {
-          const debugAppId = localStorage.getItem("debugAppId");
-          const debugEmail = localStorage.getItem("debugEmail"); // <-- Updated to debugEmail
-          
-          if (debugAppId && debugEmail) {
-            headersToSet['X-Impersonate-User'] = debugEmail;
-            headersToSet['X-Impersonate-App'] = debugAppId;
-          }
-        }
-
-        // 4. Apply all headers at once
-        req = req.clone({ setHeaders: headersToSet });
-      }
+      req = req.clone({ withCredentials: true, setHeaders: headersToSet });
     }
     
     return next.handle(req).pipe(
@@ -56,12 +45,14 @@ export class AuthenticationInterceptor implements HttpInterceptor {
         next: (event: HttpEvent<any>) => {}, 
         error: (err: any) => {
           if (err instanceof HttpErrorResponse && err.status === 401 && isInternalApi) {
+            const isSessionRequest = req.url.includes('/auth/session') || req.url.includes('/auth/login');
             
             // Protect the creator: Only trigger global logout if we are NOT in the run environment
             const currentUrl = window.location.href;
-            if (!(currentUrl.includes('/run/') || currentUrl.includes('/embed/'))) {
+            if (!isSessionRequest && this.userService.isLoggedIn()
+              && !(currentUrl.includes('/run/') || currentUrl.includes('/embed/'))) {
               this.userService.logout();
-            } else {
+            } else if (!isSessionRequest && this.userService.isLoggedIn()) {
               console.warn("Debug session expired or unauthorized. Please restart 'Run As'.");
             }
 

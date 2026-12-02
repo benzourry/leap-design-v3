@@ -14,6 +14,11 @@ export function analyzeAssistantActionDependencies(
 
   actions.forEach((action, index) => {
     const references = collectActionReferences(action.payload);
+    if ((action.kind === 'create_screen' || action.kind === 'update_screen') && action.payload.content) {
+      for (const match of action.payload.content.matchAll(screenActionReferencePattern())) {
+        if (match[3].startsWith('$')) references.push(match[3].slice(1));
+      }
+    }
     prerequisites.set(action.id, references);
 
     if (references.some((ref) => {
@@ -30,6 +35,10 @@ export function analyzeAssistantActionDependencies(
   });
 
   return { prerequisites, blockedReasons };
+}
+
+export function screenActionReferencePattern(): RegExp {
+  return /(\$(?:go|popup)\s*\[\s*)(['"])([^'"]+)\2(\s*\])/g;
 }
 
 export function getAssistantActionBlockReason(

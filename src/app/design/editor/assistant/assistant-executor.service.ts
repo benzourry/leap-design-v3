@@ -6,10 +6,11 @@ import { DashboardService } from '../../../service/dashboard.service';
 import { ScreenService } from '../../../service/screen.service';
 import { AppService } from '../../../service/app.service';
 import { LambdaService } from '../../../service/lambda.service';
+import { KryptaService } from '../../../service/krypta.service';
 import { MailerService } from '../../../service/mailer.service';
 import { LookupService } from '../../../run/_service/lookup.service';
 import { compileTpl } from '../../../_shared/utils';
-import { getAssistantActionBlockReason } from './assistant-dependencies';
+import { getAssistantActionBlockReason, screenActionReferencePattern } from './assistant-dependencies';
 import {
   buildChartPayload,
   buildDashboardPayload,
@@ -71,6 +72,7 @@ import {
   UpdateScreenActionAction,
   RemoveScreenActionAction,
   CreateLambdaAction,
+  CreateKryptaContractAction,
   UpdateLambdaAction,
   RemoveLambdaAction,
   AddLambdaBindingAction,
@@ -90,6 +92,7 @@ interface ResolvedRef {
   id: number;
   formId?: number;
   sectionId?: number;
+  screenId?: number;
 }
 
 /**
@@ -104,6 +107,7 @@ export class AssistantExecutorService {
   private screenService = inject(ScreenService);
   private appService = inject(AppService);
   private lambdaService = inject(LambdaService);
+  private kryptaService = inject(KryptaService);
   private mailerService = inject(MailerService);
   private lookupService = inject(LookupService);
 
@@ -115,7 +119,7 @@ export class AssistantExecutorService {
     const results: AssistantActionResult[] = [];
     const changed: AssistantChanged = {
       forms: 0, datasets: 0, dashboards: 0, screens: 0, navigation: 0, lambdas: 0,
-      emailTemplates: 0, lookups: 0,
+      emailTemplates: 0, lookups: 0, kryptaContracts: 0,
     };
     const refs = new Map<string, ResolvedRef>();
 
@@ -248,6 +252,8 @@ export class AssistantExecutorService {
         return this.updateScreen(appId, action, refs, changed);
       case 'remove_screen':
         return this.removeScreen(action, refs, changed);
+      case 'create_krypta_contract':
+        return this.createKryptaContract(appId, action, refs, changed, options.email);
       case 'create_lambda':
         return this.createLambda(appId, action, refs, changed, options.email);
       case 'update_lambda':
@@ -1131,12 +1137,15 @@ export class AssistantExecutorService {
     changed: AssistantChanged,
     options: AssistantApplyOptions
   ) {
+    const content = action.payload.content === undefined
+      ? undefined
+      : this.resolveScreenActionReferences(action.payload.content, undefined, refs);
     if (action.payload.type === 'combine') {
       if (!action.payload.comps?.length) {
         throw new Error('A combined screen needs at least one component.');
       }
     } else {
-      assertValidTemplate(action.payload.content ?? '');
+      assertValidTemplate(content ?? '');
     }
     const comps = action.payload.comps?.map(({ targetRef, ...component }) => ({
       ...component,
@@ -1150,7 +1159,7 @@ export class AssistantExecutorService {
           title: action.payload.title,
           description: action.payload.description,
           type: action.payload.type,
-          content: action.payload.content,
+          content,
           f: action.payload.f,
           wide: action.payload.wide,
           formId: action.payload.formRef ? this.resolveId(action.payload.formRef, refs) : undefined,
@@ -1188,7 +1197,7 @@ export class AssistantExecutorService {
     };
     const saved = await firstValueFrom(this.screenService.saveAction(screenId, screenAction));
     const id = requireId(saved, 'screen action');
-    refs.set(action.id, { id });
+    refs.set(action.id, { id, screenId });
     changed.screens++;
     return id;
   }
@@ -1242,7 +1251,10 @@ export class AssistantExecutorService {
     changed: AssistantChanged
   ) {
     const screenId = this.resolveId(action.payload.screenRef, refs);
-    if (action.payload.content !== undefined) assertValidTemplate(action.payload.content);
+    const content = action.payload.content === undefined
+      ? undefined
+      : this.resolveScreenActionReferences(action.payload.content, screenId, refs);
+    if (content !== undefined) assertValidTemplate(content);
 
     const existing: any = await firstValueFrom(this.screenService.getScreen(screenId));
     if (!existing) throw new Error('The screen to update no longer exists.');
@@ -1253,7 +1265,7 @@ export class AssistantExecutorService {
       // the template is read from data.content, never from a root `content` field
       data: {
         ...(existing.data ?? {}),
-        ...(action.payload.content !== undefined ? { content: action.payload.content } : {}),
+        ...(content !== undefined ? { content } : {}),
         ...(action.payload.f !== undefined ? { f: action.payload.f } : {}),
       },
     };
@@ -1263,11 +1275,51 @@ export class AssistantExecutorService {
     return screenId;
   }
 
+  private resolveScreenActionReferences(content: string, screenId: number | undefined, refs: Map<string, ResolvedRef>): string {
+    return content.replace(screenActionReferencePattern(), (match, prefix: string, quote: string, key: string, suffix: string) => {
+      if (key.startsWith('$')) {
+        const ref = refs.get(key.slice(1));
+        if (screenId === undefined || !ref || ref.screenId !== screenId) {
+          throw new Error(`Screen action reference "${key}" is unavailable for this screen.`);
+        }
+        return `${prefix}${quote}${ref.id}${quote}${suffix}`;
+      }
+      if (!/^\d+$/.test(key)) {
+        throw new Error(`Screen action reference "${key}" must use an action ID, not a label.`);
+      }
+      return match;
+    });
+  }
+
   private async removeScreen(action: RemoveScreenAction, refs: Map<string, ResolvedRef>, changed: AssistantChanged) {
     const screenId = this.resolveId(action.payload.screenRef, refs);
     await firstValueFrom(this.screenService.removeScreen(screenId));
     changed.screens++;
     return screenId;
+  }
+
+  private async createKryptaContract(
+    appId: number,
+    action: CreateKryptaContractAction,
+    refs: Map<string, ResolvedRef>,
+    changed: AssistantChanged,
+    email: string
+  ) {
+    const { name, source } = action.payload;
+    if (typeof name !== 'string' || !name.trim() || typeof source !== 'string' || !source.trim()) {
+      throw new Error('A contract name and Solidity source are required.');
+    }
+    // Ignore comments and string literals when checking the compiler directive.
+    const code = source.replace(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, ' ');
+    const pragmas = [...code.matchAll(/\bpragma\s+solidity\s+([^;]+);/g)];
+    if (pragmas.length !== 1 || pragmas[0][1].trim() !== '0.8.19') {
+      throw new Error('The contract must use exactly pragma solidity 0.8.19;');
+    }
+    const saved = await firstValueFrom(this.kryptaService.saveContract(email, appId, { name: name.trim(), sol: source }));
+    const id = requireId(saved, 'Krypta contract');
+    refs.set(action.id, { id });
+    changed.kryptaContracts++;
+    return id;
   }
 
   private async createLambda(

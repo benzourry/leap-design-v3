@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
+import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
+import { faCode } from '@fortawesome/free-solid-svg-icons';
 import { throwError } from 'rxjs';
 import { CommService } from '../../_service/comm.service';
 import { AssistantContextService } from './assistant-context.service';
@@ -7,6 +9,59 @@ import { AssistantDrawerComponent } from './assistant-drawer.component';
 import { AssistantExecutorService } from './assistant-executor.service';
 import { AssistantService } from './assistant.service';
 import { AssistantSettingsService } from './assistant-settings.service';
+import { AssistantPlanCardComponent } from './assistant-plan-card.component';
+
+describe('AssistantPlanCardComponent Krypta review', () => {
+  it('displays the proposed source before applying', () => {
+    TestBed.inject(FaIconLibrary).addIcons(faCode);
+    const fixture = TestBed.createComponent(AssistantPlanCardComponent);
+    const source = 'pragma solidity 0.8.19;\ncontract Registry {}';
+    fixture.componentRef.setInput('actions', [{
+      id: 'contract', kind: 'create_krypta_contract', payload: { name: 'Registry', source },
+    }]);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Create Krypta contract');
+    expect(fixture.nativeElement.querySelector('code').textContent).toBe(source);
+    expect(fixture.nativeElement.textContent).toContain('without compiling or deploying');
+  });
+
+  describe('AssistantDrawerComponent Krypta refresh', () => {
+    it('refreshes contract lists and search after a successful creation', async () => {
+      const executor = jasmine.createSpyObj<AssistantExecutorService>('AssistantExecutorService', ['apply']);
+      executor.apply.and.resolveTo({
+        failed: 0, results: [{ actionId: 'contract', kind: 'create_krypta_contract', status: 'done', entityId: 101 }],
+      });
+      const comm = jasmine.createSpyObj<CommService>('CommService', ['emitChange']);
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: AssistantService, useValue: {} },
+          { provide: AssistantSettingsService, useValue: {} },
+          { provide: AssistantContextService, useValue: {} },
+          { provide: AssistantExecutorService, useValue: executor },
+          { provide: CommService, useValue: comm },
+        ],
+      });
+      TestBed.overrideComponent(AssistantDrawerComponent, { set: { template: '' } });
+      const fixture = TestBed.createComponent(AssistantDrawerComponent);
+      fixture.componentRef.setInput('appId', 2);
+      fixture.componentRef.setInput('email', 'creator@example.com');
+      const component = fixture.componentInstance;
+      component.plan.set({
+        message: '', actions: [{
+          id: 'contract', kind: 'create_krypta_contract',
+          payload: { name: 'Registry', source: 'pragma solidity 0.8.19; contract Registry {}' },
+        }],
+      });
+      component.included.set(['contract']);
+
+      await component.apply();
+
+      expect(comm.emitChange).toHaveBeenCalledWith({ key: 'krypta-contract-list-changed', appId: 2 });
+      expect(comm.emitChange).toHaveBeenCalledWith({ key: 'editor-search-refresh', category: 'kryptaContract' });
+    });
+  });
+});
 
 describe('AssistantDrawerComponent attachments', () => {
   let component: AssistantDrawerComponent;
