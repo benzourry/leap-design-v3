@@ -1,0 +1,719 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faPaperclip, faPaperPlane } from '@fortawesome/free-solid-svg-icons';
+import { filter, Subscription } from 'rxjs';
+import { baseApi } from '../../_shared/constant.service';
+import { ASSISTANT_ATTACHMENT_ACCEPT, ASSISTANT_ATTACHMENT_TYPES, assistantAttachmentType } from '../../_shared/assistant-attachment';
+import { atobUTF, compileTpl } from '../../_shared/utils';
+import { AssistantFormUpdate, UserAssistantUpdatesService, visibleFormValues, visibleViewEntry } from './user-assistant-updates.service';
+
+type ResourceType = 'form' | 'dataset' | 'dashboard' | 'screen' | 'lookup';
+interface ActiveScreen { type: ResourceType; id: number; action: string | null }
+interface Message { role: 'user' | 'assistant'; content: string; html?: string }
+interface ReviewRow { field: string; value: string }
+interface Availability {
+  enabled: boolean; name: string | null; greeting: string | null;
+  capabilities?: Record<string, boolean>; resources?: Record<string, number[]>;
+  profileFields?: string[];
+}
+interface LookupEntries { importing: boolean; entries: unknown[] }
+interface DatasetEntries { importing: boolean; formId: number; entries: Record<string, unknown>[] }
+interface Attachment { name: string; mimeType: string; dataBase64: string }
+
+const MAX_ATTACHMENTS = 4;
+const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
+const MAX_ATTACHMENT_TOTAL_BYTES = 8 * 1024 * 1024;
+const MAX_PROMPT_LENGTH = 4000;
+/** Capabilities the assistant can use on each kind of screen. */
+const SCREEN_CAPABILITIES: Record<ResourceType, string[]> = {
+  form: ['formSummarize', 'formFill'],
+  dataset: ['datasetList', 'datasetAdd', 'datasetImport'],
+  dashboard: ['dashboardSummarize'],
+  screen: ['screenRead'],
+  lookup: ['lookupSave', 'lookupImport'],
+};
+const MESSAGE_CHANGED = 'The message changed while it was being processed. Please send it again.';
+const PROMPT_TOO_LONG = 'Questions must be no longer than 4000 characters.';
+const APP_CHANGED = 'The app changed while the response was being generated. Please send your message again.';
+const INTENT_UNKNOWN = 'The assistant could not determine the requested action.';
+const UNCERTAIN_SAVE = 'The save result is uncertain. Refresh the dataset and check it before retrying.';
+
+@Component({
+  selector: 'app-user-assistant',
+  imports: [ReactiveFormsModule, FaIconComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './user-assistant.component.html',
+  styles: [`
+    .assistant-launcher { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 1050; }
+    .assistant-panel { position: fixed; right: 1rem; bottom: 1rem; width: min(400px, calc(100vw - 2rem));
+      height: min(620px, calc(100dvh - 2rem)); z-index: 1050; }
+    .assistant-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .assistant-markdown { white-space: normal; overflow-x: auto; }
+    .assistant-review-table { overflow-wrap: anywhere; }
+    .assistant-review-table td { white-space: pre-wrap; }
+    .assistant-prompt { position: relative; margin: .75rem; border: 1px solid var(--bs-border-color);
+      border-radius: .75rem; background: var(--bs-body-bg); box-shadow: 0 .125rem .5rem rgba(0, 0, 0, .05); }
+    .assistant-prompt.is-dragging-files { outline: 2px dashed var(--bs-primary); outline-offset: -2px; }
+    .assistant-textarea { min-height: 6rem; padding: .625rem .75rem; resize: none; border: 0; border-radius: 0;
+      background: transparent; box-shadow: none; font-size: .875rem; line-height: 1.45; }
+    .assistant-textarea:focus { box-shadow: none; background: transparent; }
+    .assistant-textarea:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: -2px; border-radius: .75rem; }
+    .assistant-textarea::placeholder { color: var(--bs-secondary-color); opacity: .75; }
+    .assistant-prompt-actions { display: flex; align-items: center; justify-content: space-between;
+      padding: .5rem .625rem .375rem; border-top: 1px solid var(--bs-border-color); }
+    .assistant-icon-button { width: 2rem; height: 2rem; display: inline-flex; align-items: center;
+      justify-content: center; color: var(--bs-secondary-color); background: transparent; border: 0; border-radius: 50%; }
+    .assistant-icon-button:hover:not(:disabled) { color: var(--bs-body-color); background: var(--bs-secondary-bg); }
+    .assistant-send-button { height: 2rem; display: inline-flex; align-items: center; gap: .4rem; padding: 0 .75rem;
+      color: var(--bs-white); background: var(--bs-primary); border: 0; border-radius: 1rem; font-size: .8125rem; font-weight: 600; }
+    .assistant-send-button:disabled, .assistant-icon-button:disabled { opacity: .45; }
+    .assistant-prompt-hint { display: flex; justify-content: space-between; gap: .5rem; padding: 0 .75rem .625rem;
+      color: var(--bs-secondary-color); font-size: .6875rem; }
+    .assistant-file-chip { max-width: 100%; display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .5rem;
+      color: var(--bs-body-color); background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color);
+      border-radius: 1rem; font-size: .7rem; }
+    .assistant-file-chip .text-truncate { max-width: 9rem; }
+  `]
+})
+export class UserAssistantComponent {
+  readonly appId = input.required<number>();
+  private readonly http = inject(HttpClient);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly updates = inject(UserAssistantUpdatesService);
+
+  readonly availability = signal<Availability | null>(null);
+  readonly activeScreen = signal<ActiveScreen | null>(null);
+  readonly opened = signal(false);
+  readonly loading = signal(false);
+  readonly error = signal('');
+  readonly contextNotice = signal('');
+  readonly messages = signal<Message[]>([]);
+  readonly prompt = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(16000)] });
+  readonly pendingLookup = signal<LookupEntries | null>(null);
+  readonly pendingForm = signal<AssistantFormUpdate | null>(null);
+  readonly pendingDataset = signal<DatasetEntries | null>(null);
+  readonly formReviewRows = computed(() => reviewRows(this.pendingForm()?.data));
+  readonly lookupReviewRows = computed(() => {
+    const entries = this.pendingLookup()?.entries ?? [];
+    return entries.flatMap((entry, index) => reviewRows(entry, `Entry ${index + 1}`));
+  });
+  readonly datasetReviewRows = computed(() =>
+    (this.pendingDataset()?.entries ?? []).flatMap((entry, index) => reviewRows(entry, `Entry ${index + 1}`)));
+  /** True when the assistant is enabled and allowed to work with the screen on display. */
+  readonly screenEnabled = computed(() => {
+    const availability = this.availability();
+    const screen = this.activeScreen();
+    if (!availability?.enabled || !screen) return false;
+    const capabilities = availability.capabilities;
+    // Payloads without scopes predate per-screen enablement; keep the launcher and let the API decide.
+    if (!capabilities) return true;
+    if (!SCREEN_CAPABILITIES[screen.type].some(capability => capabilities[capability])) return false;
+    const resources = availability.resources?.[screen.type];
+    return !resources || resources.includes(screen.id);
+  });
+  /** Save and submit shortcuts for the form on screen, published by that form. */
+  readonly formActions = computed(() => {
+    const screen = this.activeScreen();
+    const published = this.updates.formActions();
+    if (screen?.type !== 'form' || !published || published.formId !== screen.id
+        || published.action !== screen.action) return null;
+    const save = this.hasCapability('formSave');
+    const submit = this.hasCapability('formSubmit');
+    return save || submit ? { save, submit, available: published.available } : null;
+  });
+  readonly attachments = signal<File[]>([]);
+  readonly draggingFiles = signal(false);
+  readonly maxAttachments = MAX_ATTACHMENTS;
+  readonly attachmentAccept = ASSISTANT_ATTACHMENT_ACCEPT;
+  readonly attachmentTypes = ASSISTANT_ATTACHMENT_TYPES;
+  readonly paperclip = faPaperclip;
+  readonly paperPlane = faPaperPlane;
+  private navigationKey = '';
+  private chatRequest: Subscription | null = null;
+  private contextVersion = 0;
+  private navigationVersion = 0;
+
+  constructor() {
+    effect(onCleanup => {
+      const appId = this.appId();
+      this.availability.set(null);
+      this.opened.set(false);
+      this.contextVersion++;
+      this.navigationVersion++;
+      this.resetSession();
+      const request = this.http.get<Availability>(`${baseApi}/app/${appId}/user-assistant/runtime`).subscribe({
+        next: result => this.availability.set(result),
+        error: error => console.error('Unable to load user assistant availability.', error),
+      });
+      onCleanup(() => {
+        request.unsubscribe();
+        this.chatRequest?.unsubscribe();
+      });
+    });
+    this.router.events.pipe(
+      filter(event => event instanceof NavigationEnd),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(() => this.updateScreen());
+    this.updateScreen();
+  }
+
+  /** Clears everything that belongs to the screen the user was looking at. */
+  private resetSession(): void {
+    this.chatRequest?.unsubscribe();
+    this.messages.set([]);
+    this.pendingLookup.set(null);
+    this.pendingForm.set(null);
+    this.pendingDataset.set(null);
+    this.attachments.set([]);
+    this.draggingFiles.set(false);
+    this.error.set('');
+    this.contextNotice.set('');
+    this.loading.set(false);
+  }
+
+  private updateScreen(): void {
+    const snapshot = this.route.snapshot.firstChild;
+    const types: { type: ResourceType; param: string }[] = [
+      { type: 'form', param: 'formId' }, { type: 'dataset', param: 'datasetId' },
+      { type: 'dashboard', param: 'dashboardId' }, { type: 'screen', param: 'screenId' },
+      { type: 'lookup', param: 'lookupId' },
+    ];
+    const match = types.find(item => snapshot?.paramMap.has(item.param));
+    const id = match ? Number(snapshot?.paramMap.get(match.param)) : 0;
+    this.activeScreen.set(match && Number.isSafeInteger(id) && id > 0
+      ? { type: match.type, id, action: snapshot?.paramMap.get('action') ?? null } : null);
+    if (this.navigationKey !== this.router.url) {
+      this.navigationVersion++;
+      this.navigationKey = this.router.url;
+      this.resetSession();
+    }
+  }
+
+  onFilesSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.addAttachments(Array.from(input.files ?? []));
+    input.value = '';
+  }
+
+  onDragOver(event: DragEvent): void {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = this.loading() ? 'none' : 'copy';
+    this.draggingFiles.set(!this.loading());
+  }
+
+  onDragLeave(event: DragEvent): void {
+    const container = event.currentTarget as HTMLElement;
+    if (event.relatedTarget instanceof Node && container.contains(event.relatedTarget)) return;
+    this.draggingFiles.set(false);
+  }
+
+  onDrop(event: DragEvent): void {
+    this.draggingFiles.set(false);
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    if (this.loading()) {
+      this.error.set('Wait until the assistant finishes before adding attachments.');
+      return;
+    }
+    const files = Array.from(event.dataTransfer.files);
+    if (!files.length) {
+      this.error.set('No files could be read from the drop. Attach files rather than folders.');
+      return;
+    }
+    this.addAttachments(files);
+  }
+
+  onPaste(event: ClipboardEvent): void {
+    const clipboard = event.clipboardData;
+    if (!clipboard) return;
+    const files = Array.from(clipboard.files);
+    if (!files.length) {
+      for (const item of Array.from(clipboard.items)) {
+        const file = item.kind === 'file' ? item.getAsFile() : null;
+        if (file) files.push(file);
+      }
+    }
+    if (!files.length) return;
+    if (!clipboard.types.includes('text/plain')) event.preventDefault();
+    if (this.loading()) {
+      this.error.set('Wait until the assistant finishes before adding attachments.');
+      return;
+    }
+    this.addAttachments(files);
+  }
+
+  private addAttachments(selected: File[]): void {
+    if (!selected.length || this.loading()) return;
+    this.error.set('');
+    const attachments = [...this.attachments()];
+    let total = attachments.reduce((sum, file) => sum + file.size, 0);
+    for (const file of selected) {
+      if (!assistantAttachmentType(file)) {
+        this.error.set(`${file.name} is not supported. Attach a ${ASSISTANT_ATTACHMENT_TYPES} file.`);
+      } else if (!file.size || file.size > MAX_ATTACHMENT_BYTES) {
+        this.error.set(`${file.name} is empty or exceeds the 4 MB per-file limit.`);
+      } else if (attachments.length >= MAX_ATTACHMENTS) {
+        this.error.set(`Attach no more than ${MAX_ATTACHMENTS} files.`);
+        break;
+      } else if (total + file.size > MAX_ATTACHMENT_TOTAL_BYTES) {
+        this.error.set('Attachments cannot exceed 8 MB total.');
+      } else {
+        attachments.push(file);
+        total += file.size;
+      }
+    }
+    this.attachments.set(attachments);
+  }
+
+  removeAttachment(index: number): void {
+    this.attachments.update(files => files.filter((_, i) => i !== index));
+  }
+
+  private withAttachments(send: (attachments: Attachment[]) => void): void {
+    const files = this.attachments();
+    if (!files.length) {
+      send([]);
+      return;
+    }
+    const navigationVersion = this.navigationVersion;
+    const contextVersion = this.contextVersion;
+    const prompt = this.prompt.value;
+    this.loading.set(true);
+    this.error.set('');
+    Promise.all(files.map(readAttachment)).then(attachments => {
+      if (navigationVersion !== this.navigationVersion || this.destroyRef.destroyed) return;
+      this.loading.set(false);
+      if (contextVersion !== this.contextVersion || prompt !== this.prompt.value) {
+        this.error.set('The message or app changed. Please send it again.');
+        return;
+      }
+      send(attachments);
+    }, (error: unknown) => {
+      if (navigationVersion !== this.navigationVersion || this.destroyRef.destroyed) return;
+      this.loading.set(false);
+      this.error.set(error instanceof Error ? error.message : 'Could not read the selected attachment.');
+    });
+  }
+
+  canSend(): boolean {
+    const screen = this.activeScreen();
+    return !!screen && !this.loading() && !this.prompt.invalid && !!this.prompt.value.trim()
+      && (screen.type !== 'lookup' || this.hasCapability('lookupSave') || this.hasCapability('lookupImport'));
+  }
+
+  onKeydown(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && this.canSend()) {
+      event.preventDefault();
+      this.send();
+    }
+  }
+
+  send(): void {
+    if (!this.canSend()) return;
+    const screen = this.activeScreen();
+    const prompt = this.prompt.value.trim();
+    this.contextNotice.set('');
+    if (screen?.type === 'lookup') {
+      this.prepareLookup(this.hasCapability('lookupImport'));
+      return;
+    }
+    if (screen?.type === 'dataset' && (this.hasCapability('datasetAdd') || this.hasCapability('datasetImport'))) {
+      if (this.promptTooLong()) return;
+      this.post<{ intent: 'add' | 'import' | 'chat' }>(
+        `dataset/${screen.id}/intent`,
+        { prompt, importing: !this.hasCapability('datasetAdd') },
+        result => {
+          if (this.prompt.value.trim() !== prompt) {
+            this.error.set(MESSAGE_CHANGED);
+          } else if (result.intent === 'chat') {
+            this.sendChat();
+          } else if (result.intent === 'add' || result.intent === 'import') {
+            this.prepareDataset(result.intent === 'import');
+          } else {
+            this.error.set(INTENT_UNKNOWN);
+          }
+        },
+        INTENT_UNKNOWN,
+      );
+      return;
+    }
+    if (screen?.type === 'form' && this.hasCapability('formFill')
+        && (screen.action === 'add' || screen.action === 'edit')) {
+      if (this.promptTooLong()) return;
+      const entryId = this.currentEntryId(screen.id, screen.action);
+      if (entryId === undefined) return;
+      this.post<{ intent: 'fill' | 'chat' }>(
+        `form/${screen.id}/intent`,
+        { prompt, action: screen.action, entryId },
+        result => {
+          if (this.prompt.value.trim() !== prompt) {
+            this.error.set(MESSAGE_CHANGED);
+          } else if (result.intent === 'fill') {
+            this.prepareForm();
+          } else if (result.intent === 'chat') {
+            this.sendChat();
+          } else {
+            this.error.set(INTENT_UNKNOWN);
+          }
+        },
+        INTENT_UNKNOWN,
+      );
+      return;
+    }
+    this.sendChat();
+  }
+
+  private sendChat(): void {
+    const screen = this.activeScreen();
+    const prompt = this.prompt.value.trim();
+    if (!screen || screen.type === 'lookup' || !prompt || this.prompt.invalid || this.loading()) return;
+    if (this.promptTooLong()) return;
+    const formAction = screen.type === 'form' ? screen.action ?? 'view' : null;
+    const entryId = formAction ? this.currentEntryId(screen.id, formAction) : null;
+    if (entryId === undefined) return;
+
+    const navigationKey = this.navigationKey;
+    const contextVersion = this.contextVersion;
+    const history = this.messages().slice(-10).map(message => ({
+      role: message.role, content: message.content.slice(0, 4000),
+    }));
+    const viewport = document.getElementById('_viewport');
+    const prefixes = screen.type === 'form' ? ['form', 'view'] : [screen.type];
+    const screenElement = prefixes.map(prefix => viewport?.querySelector<HTMLElement>(`#${prefix}-${screen.id}`))
+      .find(element => !!element);
+    if (!screenElement) {
+      this.error.set('Screen context cannot be included while the screen is loading.');
+      return;
+    }
+    let visibleText = '';
+    this.contextNotice.set('');
+    if (screen.type === 'form' && formAction === 'view' && screenElement.id === `view-${screen.id}`) {
+      const currentEntry = screenElement.querySelector<HTMLElement>('.form-current > form-view');
+      if (!currentEntry) {
+        this.contextNotice.set('The current entry has no visible form content to include.');
+      } else {
+        const entry = visibleViewEntry(currentEntry);
+        const content = entry.text ? `Visible current entry:\n${entry.text}` : '';
+        const truncated = '\n[Screen content truncated.]';
+        visibleText = content.length > 20000 ? content.slice(0, 20000 - truncated.length) + truncated : content;
+        if (entry.hasEmbeddedResources) {
+          this.contextNotice.set('Embedded resources were not included in the entry context.');
+        } else if (!entry.text) {
+          this.contextNotice.set('The current entry has no visible form content to include.');
+        }
+      }
+    } else if (screenElement.querySelector('app-form, app-view, form-view, app-list, app-screen, app-dashboard, app-lookup')) {
+      this.contextNotice.set('Screen context was not included because this screen contains embedded resources.');
+    } else if (screen.type === 'dashboard') {
+      const charts = this.updates.dashboardCharts(screen.id, screenElement);
+      if (!charts.length) {
+        this.contextNotice.set('Dashboard context was not included because no compatible chart data is available.');
+      } else {
+        const chartText = `Dashboard chart data (up to 100 rows per chart):\n${JSON.stringify(charts)}`;
+        const truncated = '\n[Data truncated; this is not the complete dashboard.]';
+        visibleText = chartText.length > 20000 ? chartText.slice(0, 20000 - truncated.length) + truncated : chartText;
+      }
+    } else {
+      const values = screen.type === 'form' ? visibleFormValues(screenElement) : '';
+      const content = values ? `Visible form values:\n${values}\n\nScreen text:\n${screenElement.innerText}` : screenElement.innerText;
+      const truncated = '\n[Screen content truncated.]';
+      visibleText = content.length > 20000 ? content.slice(0, 20000 - truncated.length) + truncated : content;
+    }
+    this.withAttachments(attachments => {
+      this.messages.update(messages => [...messages, { role: 'user', content: [
+        prompt, attachments.length ? `Attachments: ${attachments.map(file => file.name).join(', ')}` : '',
+      ].filter(Boolean).join('\n\n') }]);
+      this.prompt.reset();
+      this.loading.set(true);
+      this.error.set('');
+      this.chatRequest = this.http.post<{ answer: string }>(`${baseApi}/app/${this.appId()}/user-assistant/runtime/chat`, {
+        resourceType: screen.type, resourceId: screen.id, prompt, visibleText, history,
+        includeProfile: true, attachments, formAction, entryId,
+      }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: result => {
+          if (navigationKey !== this.navigationKey) return;
+          if (contextVersion !== this.contextVersion) {
+            this.error.set(APP_CHANGED);
+            if (!this.prompt.value) this.prompt.setValue(prompt);
+            this.loading.set(false);
+            return;
+          }
+          this.messages.update(messages => [...messages, assistantMessage(result.answer)]);
+          this.attachments.set([]);
+          this.loading.set(false);
+        },
+        error: (error: HttpErrorResponse) => {
+          if (navigationKey !== this.navigationKey) return;
+          this.error.set(this.errorMessage(error, 'The assistant could not answer. Please try again.'));
+          if (!this.prompt.value) this.prompt.setValue(prompt);
+          this.loading.set(false);
+        }
+      });
+    });
+  }
+
+  prepareForm(): void {
+    const screen = this.activeScreen();
+    const action = screen?.action;
+    const prompt = this.prompt.value.trim();
+    if (screen?.type !== 'form' || !this.hasCapability('formFill')
+        || !prompt || this.prompt.invalid || this.loading()) return;
+    if (prompt.length > MAX_PROMPT_LENGTH || (action !== 'add' && action !== 'edit')) {
+      this.error.set('Open an add or edit form and enter at most 4000 characters.');
+      return;
+    }
+    const entryId = this.currentEntryId(screen.id, action);
+    if (entryId === undefined) return;
+    this.contextNotice.set('');
+    const contextVersion = this.contextVersion;
+    this.withAttachments(attachments => {
+      this.pendingForm.set(null);
+      this.post<{ data: Record<string, unknown> }>(
+        `form/${screen.id}/extract`, { action, entryId, prompt, includeProfile: true, attachments },
+        result => {
+          if (!this.sameContext(contextVersion)) return;
+          this.pendingForm.set({ formId: screen.id, action, entryId, data: result.data });
+          this.reviewReady();
+        },
+        'Form data could not be extracted.',
+      );
+    });
+  }
+
+  applyForm(): void {
+    const pending = this.pendingForm();
+    if (!pending || this.loading()) return;
+    this.post<{ data: Record<string, unknown> }>(
+      `form/${pending.formId}/verify`,
+      { action: pending.action, entryId: pending.entryId, data: pending.data },
+      result => {
+        if (this.updates.applyForm({ ...pending, data: result.data })) {
+          this.pendingForm.set(null);
+          this.messages.update(messages => [...messages,
+            assistantMessage('Values applied. Review the form, then save or submit it.')]);
+        } else {
+          this.error.set('The form is unavailable or the proposed child rows exceed its limit. No values were applied.');
+        }
+      },
+      'Form values could not be applied.',
+    );
+  }
+
+  saveForm(): void {
+    this.runFormAction('save');
+  }
+
+  submitForm(): void {
+    this.runFormAction('submit');
+  }
+
+  private runFormAction(action: 'save' | 'submit'): void {
+    const screen = this.activeScreen();
+    const published = this.updates.formActions();
+    if (screen?.type !== 'form' || !published || published.formId !== screen.id
+        || published.action !== screen.action) return;
+    if (!published.available) {
+      this.error.set('The form is still loading or you do not have access to it.');
+      return;
+    }
+    this.error.set('');
+    published[action]();
+  }
+
+  prepareLookup(importing: boolean): void {
+    const screen = this.activeScreen();
+    const prompt = this.prompt.value.trim();
+    if (screen?.type !== 'lookup' || !this.hasCapability(importing ? 'lookupImport' : 'lookupSave')
+        || !prompt || this.prompt.invalid || this.loading()) return;
+    this.contextNotice.set('');
+    const contextVersion = this.contextVersion;
+    this.withAttachments(attachments => {
+      this.pendingLookup.set(null);
+      this.post<LookupEntries>(
+        `lookup/${screen.id}/extract`, { prompt, importing, includeProfile: true, attachments },
+        result => {
+          if (!this.sameContext(contextVersion)) return;
+          this.pendingLookup.set(result);
+          this.reviewReady();
+        },
+        'Lookup data could not be extracted.',
+      );
+    });
+  }
+
+  saveLookup(): void {
+    const screen = this.activeScreen();
+    const pending = this.pendingLookup();
+    if (screen?.type !== 'lookup' || !pending || this.loading()) return;
+    this.post<{ saved: number }>(`lookup/${screen.id}/save`, pending, result => {
+      this.pendingLookup.set(null);
+      this.messages.update(messages => [...messages,
+        assistantMessage(`${result.saved} lookup ${result.saved === 1 ? 'entry' : 'entries'} saved.`)]);
+      this.updates.lookupChanged.next(screen.id);
+    }, 'Lookup entries could not be saved.');
+  }
+
+  private prepareDataset(importing: boolean): void {
+    const screen = this.activeScreen();
+    const prompt = this.prompt.value.trim();
+    if (screen?.type !== 'dataset' || !prompt || this.loading()) return;
+    if (!this.hasCapability(importing ? 'datasetImport' : 'datasetAdd')) {
+      this.error.set(importing ? 'Dataset import is not enabled for this assistant.'
+        : 'Adding dataset entries is not enabled for this assistant.');
+      return;
+    }
+    this.contextNotice.set('');
+    const contextVersion = this.contextVersion;
+    this.withAttachments(attachments => {
+      this.pendingDataset.set(null);
+      this.post<DatasetEntries>(
+        `dataset/${screen.id}/extract`, { prompt, importing, includeProfile: true, attachments },
+        result => {
+          if (!this.sameContext(contextVersion)) return;
+          this.pendingDataset.set(result);
+          this.reviewReady();
+        },
+        'Dataset data could not be extracted.',
+      );
+    });
+  }
+
+  saveDataset(): void {
+    const screen = this.activeScreen();
+    const pending = this.pendingDataset();
+    if (screen?.type !== 'dataset' || !pending || this.loading()) return;
+    this.post<{ saved: number }>(`dataset/${screen.id}/save`, pending, result => {
+      this.pendingDataset.set(null);
+      this.messages.update(messages => [...messages,
+        assistantMessage(`${result.saved} draft ${result.saved === 1 ? 'entry' : 'entries'} saved.`)]);
+      this.updates.datasetChanged.next(screen.id);
+    }, 'Dataset entries could not be saved.', error => {
+      if (error.status === 409 || error.status === 0 || error.status >= 500) {
+        this.pendingDataset.set(null);
+        this.updates.datasetChanged.next(screen.id);
+        this.error.set(error.status === 409 ? this.errorMessage(error, UNCERTAIN_SAVE) : UNCERTAIN_SAVE);
+      } else {
+        this.error.set(this.errorMessage(error, 'Dataset entries could not be saved.'));
+      }
+    });
+  }
+
+  private post<T>(
+    path: string, body: unknown, onNext: (result: T) => void, failure: string,
+    onError?: (error: HttpErrorResponse) => void,
+  ): void {
+    this.error.set('');
+    this.loading.set(true);
+    this.chatRequest = this.http
+      .post<T>(`${baseApi}/app/${this.appId()}/user-assistant/runtime/${path}`, body)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: result => {
+          this.loading.set(false);
+          onNext(result);
+        },
+        error: (error: HttpErrorResponse) => {
+          this.loading.set(false);
+          if (onError) onError(error);
+          else this.error.set(this.errorMessage(error, failure));
+        },
+      });
+  }
+
+  private hasCapability(capability: string): boolean {
+    return !!this.availability()?.capabilities?.[capability];
+  }
+
+  private promptTooLong(): boolean {
+    if (this.prompt.value.trim().length <= MAX_PROMPT_LENGTH) return false;
+    this.error.set(PROMPT_TOO_LONG);
+    return true;
+  }
+
+  private sameContext(contextVersion: number): boolean {
+    if (contextVersion === this.contextVersion) return true;
+    this.error.set(APP_CHANGED);
+    return false;
+  }
+
+  private reviewReady(): void {
+    this.attachments.set([]);
+    this.prompt.reset();
+  }
+
+  private errorMessage(error: HttpErrorResponse, fallback: string): string {
+    return typeof error.error === 'string' && error.error ? error.error : fallback;
+  }
+
+  private currentEntryId(formId: number, action: string): number | null | undefined {
+    try {
+      const context = this.updates.formContext(formId, action);
+      if (context && !context.authorized) {
+        this.error.set('The current form is still loading or you do not have access to it.');
+        return undefined;
+      }
+      if (action === 'add') return null;
+      let rawId: unknown = context?.entryId;
+      if (!context) {
+        const paramsMap = this.route.snapshot.firstChild?.queryParamMap;
+        const encoded = paramsMap?.get('_');
+        const params: unknown = encoded ? JSON.parse(atobUTF(encoded, 'u')) : null;
+        rawId = params && typeof params === 'object' && 'entryId' in params
+          ? params.entryId : paramsMap?.get('entryId');
+      }
+      if (rawId == null && action !== 'edit') return null;
+      const id = Number(rawId);
+      if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Invalid entry ID');
+      return id;
+    } catch {
+      this.error.set('The current entry cannot be identified.');
+      return undefined;
+    }
+  }
+}
+
+function assistantMessage(content: string): Message {
+  const markdown = content.trim().replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  return {
+    role: 'assistant',
+    content,
+    html: compileTpl('<x-markdown>{{markdown}}</x-markdown>', { markdown }, 'user-assistant'),
+  };
+}
+
+function reviewRows(value: unknown, field = ''): ReviewRow[] {
+  if (Array.isArray(value)) {
+    if (!value.length) return [{ field, value: '(empty list)' }];
+    return value.flatMap((item, index) => reviewRows(item, `${field} [${index + 1}]`));
+  }
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value);
+    if (!entries.length) return field ? [{ field, value: '(empty object)' }] : [];
+    return entries.flatMap(([key, item]) => reviewRows(item, field ? `${field} › ${key}` : key));
+  }
+  return field ? [{ field, value: value == null ? '—' : value === '' ? '(empty)' : String(value) }] : [];
+}
+
+function readAttachment(file: File): Promise<Attachment> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      const separator = dataUrl.indexOf(',');
+      if (separator < 0) {
+        reject(new Error(`Could not read ${file.name}.`));
+        return;
+      }
+      resolve({ name: file.name, mimeType: assistantAttachmentType(file), dataBase64: dataUrl.slice(separator + 1) });
+    };
+    reader.readAsDataURL(file);
+  });
+}

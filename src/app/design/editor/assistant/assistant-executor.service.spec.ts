@@ -578,6 +578,85 @@ graph TD
     }));
   });
 
+  it('derives dataset column root, prefix and type from the dataset form', async () => {
+    datasetService.getDataset.and.returnValue(of({ id: 50, form: { id: 7 }, items: [] }));
+    formService.getForm.and.returnValue(of({
+      id: 7,
+      title: 'Staff',
+      sections: [
+        { id: 12, type: 'section', title: 'Personal', items: [{ id: 1, code: 'nama', label: 'Nama' }] },
+        { id: 13, type: 'list', title: 'Qualifications', code: 'qualifications', items: [] },
+        { id: 14, type: 'approval', title: 'Review', items: [{ id: 3, code: 'reviewer', label: 'Reviewer' }] },
+      ],
+      tiers: [{ id: 41, section: { id: 14 } }],
+      prev: {
+        id: 8,
+        title: 'Previous form',
+        sections: [{ id: 15, type: 'section', title: 'Previous', items: [{ id: 4, code: 'prev_name', label: 'Previous name' }] }],
+      },
+    }));
+
+    const result = await TestBed.inject(AssistantExecutorService).apply(2, [
+      {
+        id: 'add_name',
+        kind: 'add_dataset_item',
+        payload: { datasetRef: '50', label: 'Nama', code: 'nama', root: 'nama' },
+      },
+      {
+        id: 'add_qualification',
+        kind: 'add_dataset_item',
+        payload: { datasetRef: '50', label: 'Qualifications', code: 'qualifications' },
+      },
+      {
+        id: 'add_reviewer',
+        kind: 'add_dataset_item',
+        payload: { datasetRef: '50', label: 'Reviewer', code: 'reviewer' },
+      },
+      {
+        id: 'add_prev_name',
+        kind: 'add_dataset_item',
+        payload: { datasetRef: '50', label: 'Previous name', code: 'prev_name', root: 'prev' },
+      },
+    ], { email: 'creator@example.com' });
+
+    expect(result.failed).toBe(0);
+    expect(datasetService.updateDatasetItem.calls.argsFor(0)[1]).toEqual(jasmine.objectContaining({
+      code: 'nama', formId: 7, root: 'data', prefix: '$', type: 'section',
+    }));
+    expect(datasetService.updateDatasetItem.calls.argsFor(1)[1]).toEqual(jasmine.objectContaining({
+      code: 'qualifications', formId: 7, root: 'data', prefix: '$.qualifications*', type: 'list',
+    }));
+    expect(datasetService.updateDatasetItem.calls.argsFor(2)[1]).toEqual(jasmine.objectContaining({
+      code: 'reviewer', formId: 7, root: '41', prefix: '$$.41', type: 'approval',
+    }));
+    expect(datasetService.updateDatasetItem.calls.argsFor(3)[1]).toEqual(jasmine.objectContaining({
+      code: 'prev_name', formId: 7, root: 'prev', prefix: '$prev$', type: 'section',
+    }));
+  });
+
+  it('continues dataset item sortOrder after the highest existing value', async () => {
+    datasetService.getDataset.and.returnValue(of({
+      id: 50,
+      form: { id: 7 },
+      items: [
+        { id: 51, code: 'first', label: 'First', sortOrder: 24 },
+        { id: 52, code: 'second', label: 'Second', sortOrder: 30 },
+      ],
+    }));
+
+    const result = await TestBed.inject(AssistantExecutorService).apply(2, [{
+      id: 'add_name',
+      kind: 'add_dataset_item',
+      payload: { datasetRef: '50', label: 'Nama', code: 'nama' },
+    }], { email: 'creator@example.com' });
+
+    expect(result.failed).toBe(0);
+    expect(datasetService.updateDatasetItem).toHaveBeenCalledWith(50, jasmine.objectContaining({
+      code: 'nama',
+      sortOrder: 31,
+    }));
+  });
+
   it('creates navigation groups and refreshes navigation through the normal app API', async () => {
     const result = await TestBed.inject(AssistantExecutorService).apply(2, [{
       id: 'main_nav',

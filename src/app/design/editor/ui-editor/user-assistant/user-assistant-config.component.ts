@@ -1,0 +1,240 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
+import { forkJoin, switchMap } from 'rxjs';
+import { baseApi } from '../../../../_shared/constant.service';
+import { AssistantContextService } from '../../assistant/assistant-context.service';
+
+type ResourceType = 'form' | 'dataset' | 'dashboard' | 'screen' | 'lookup';
+type Capability = 'formFill' | 'formSave' | 'formSubmit' | 'formSummarize' | 'datasetList'
+  | 'datasetAdd' | 'datasetImport' | 'dashboardSummarize' | 'screenRead' | 'lookupSave' | 'lookupImport';
+
+interface UserAssistantSettings {
+  enabled: boolean;
+  name: string;
+  greeting: string;
+  instructions: string;
+  apiBaseUrl: string;
+  model: string;
+  capabilities: Record<Capability, boolean>;
+  resources: Record<ResourceType, number[]>;
+  profileFields?: string[];
+}
+
+interface SettingsResponse {
+  settings: UserAssistantSettings | null;
+  apiKeyConfigured: boolean;
+}
+
+function emptyCapabilities(): Record<Capability, boolean> {
+  return {
+    formFill: false, formSave: false, formSubmit: false, formSummarize: false,
+    datasetList: false, datasetAdd: false, datasetImport: false,
+    dashboardSummarize: false, screenRead: false, lookupSave: false, lookupImport: false,
+  };
+}
+
+function emptyResources(): Record<ResourceType, number[]> {
+  return { form: [], dataset: [], dashboard: [], screen: [], lookup: [] };
+}
+
+@Component({
+  selector: 'app-user-assistant-config',
+  imports: [ReactiveFormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './user-assistant-config.component.html'
+})
+export class UserAssistantConfigComponent {
+  private readonly http = inject(HttpClient);
+  private readonly route = inject(ActivatedRoute);
+  private readonly context = inject(AssistantContextService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly fb = inject(FormBuilder).nonNullable;
+
+  readonly providers = [
+    { name: 'OpenAI', url: 'https://api.openai.com/v1' },
+    { name: 'OpenRouter', url: 'https://openrouter.ai/api/v1' },
+    { name: 'Requesty', url: 'https://router.requesty.ai/v1' },
+    { name: 'DeepSeek', url: 'https://api.deepseek.com/v1' },
+    { name: 'Groq', url: 'https://api.groq.com/openai/v1' },
+    { name: 'Together AI', url: 'https://api.together.xyz/v1' },
+    { name: 'Mistral', url: 'https://api.mistral.ai/v1' },
+    { name: 'Google Gemini (OpenAI-compatible)', url: 'https://generativelanguage.googleapis.com/v1beta/openai/' },
+  ];
+  readonly capabilityOptions: { key: Capability; label: string }[] = [
+    { key: 'formFill', label: 'Fill forms' }, { key: 'formSave', label: 'Save forms' },
+    { key: 'formSubmit', label: 'Submit forms' }, { key: 'formSummarize', label: 'Summarize forms' },
+    { key: 'datasetList', label: 'List and summarize datasets' },
+    { key: 'datasetAdd', label: 'Add dataset entries' }, { key: 'datasetImport', label: 'Import dataset entries' },
+    { key: 'dashboardSummarize', label: 'Summarize dashboards' },
+    { key: 'screenRead', label: 'Read custom screens' },
+    { key: 'lookupSave', label: 'Save lookup entries' }, { key: 'lookupImport', label: 'Import lookup entries' },
+  ];
+  readonly resourceTypes: { key: ResourceType; label: string }[] = [
+    { key: 'form', label: 'Forms' }, { key: 'dataset', label: 'Datasets' },
+    { key: 'dashboard', label: 'Dashboards' }, { key: 'screen', label: 'Custom screens' },
+    { key: 'lookup', label: 'Lookups' },
+  ];
+  readonly form = this.fb.group({
+    enabled: false,
+    name: ['Assistant', [Validators.required, Validators.maxLength(100)]],
+    greeting: ['', Validators.maxLength(2000)],
+    instructions: ['', Validators.maxLength(10000)],
+    apiBaseUrl: '',
+    model: '',
+    apiKey: '',
+    profileFields: 'name, email',
+  });
+  readonly capabilities = signal(emptyCapabilities());
+  readonly selectedResources = signal(emptyResources());
+  readonly resources = signal<Record<ResourceType, { id: number; label: string }[]>>({
+    form: [], dataset: [], dashboard: [], screen: [], lookup: [],
+  });
+  readonly loading = signal(true);
+  readonly loaded = signal(false);
+  readonly saving = signal(false);
+  readonly modelsLoading = signal(false);
+  readonly apiKeyConfigured = signal(false);
+  readonly models = signal<string[]>([]);
+  readonly message = signal('');
+  readonly error = signal('');
+  readonly provider = signal('');
+  private appId = 0;
+
+  constructor() {
+    const appRoute = this.route.pathFromRoot.find(route => route.snapshot.paramMap.has('appId'));
+    if (!appRoute) {
+      this.error.set('App ID is missing.');
+      this.loading.set(false);
+      return;
+    }
+    appRoute.paramMap.pipe(
+      switchMap(params => {
+        this.appId = Number(params.get('appId'));
+        this.loading.set(true);
+        this.loaded.set(false);
+        this.error.set('');
+        this.message.set('');
+        this.form.reset();
+        this.capabilities.set(emptyCapabilities());
+        this.selectedResources.set(emptyResources());
+        this.provider.set('');
+        this.models.set([]);
+        this.modelsLoading.set(false);
+        this.saving.set(false);
+        return forkJoin({
+          config: this.http.get<SettingsResponse>(this.url()),
+          form: this.context.listPromptEntityOptions(this.appId, 'form'),
+          dataset: this.context.listPromptEntityOptions(this.appId, 'dataset'),
+          dashboard: this.context.listPromptEntityOptions(this.appId, 'dashboard'),
+          screen: this.context.listPromptEntityOptions(this.appId, 'screen'),
+          lookup: this.context.listPromptEntityOptions(this.appId, 'lookup'),
+        });
+      }),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: result => {
+        const { config, ...resources } = result;
+        this.resources.set(resources);
+        this.apiKeyConfigured.set(config.apiKeyConfigured);
+        if (config.settings) {
+          this.form.patchValue({ ...config.settings, apiKey: '',
+            profileFields: (config.settings.profileFields ?? ['name', 'email']).join(', ') });
+          this.capabilities.set(config.settings.capabilities);
+          this.selectedResources.set(config.settings.resources);
+          this.provider.set(this.providers.some(item => item.url === config.settings?.apiBaseUrl)
+            ? config.settings.apiBaseUrl : 'custom');
+        }
+        this.loaded.set(true);
+        this.loading.set(false);
+      },
+      error: error => {
+        this.error.set(this.errorMessage(error, 'Assistant settings or resources could not be loaded.'));
+        this.loading.set(false);
+      }
+    });
+  }
+
+  setProvider(event: Event): void {
+    const provider = (event.target as HTMLSelectElement).value;
+    this.provider.set(provider);
+    this.form.controls.apiBaseUrl.setValue(provider === 'custom' ? '' : provider);
+    this.models.set([]);
+  }
+
+  setCapability(key: Capability, event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.capabilities.update(current => ({ ...current, [key]: checked }));
+  }
+
+  setResource(type: ResourceType, id: number, event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.selectedResources.update(current => ({
+      ...current,
+      [type]: checked ? [...current[type], id] : current[type].filter(value => value !== id),
+    }));
+  }
+
+  loadModels(): void {
+    const appId = this.appId;
+    const { apiBaseUrl, apiKey } = this.form.getRawValue();
+    this.modelsLoading.set(true);
+    this.error.set('');
+    this.http.post<string[]>(`${this.url()}/models`, { apiBaseUrl, apiKey })
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: models => {
+          if (appId !== this.appId) return;
+          this.models.set(models);
+          this.modelsLoading.set(false);
+        },
+        error: error => {
+          if (appId !== this.appId) return;
+          this.error.set(this.errorMessage(error, 'Models could not be loaded.'));
+          this.modelsLoading.set(false);
+        }
+      });
+  }
+
+  save(): void {
+    const appId = this.appId;
+    this.form.markAllAsTouched();
+    const { apiKey, profileFields, ...settings } = this.form.getRawValue();
+    if (this.form.invalid || (settings.enabled && (!settings.apiBaseUrl.trim() || !settings.model.trim()))) {
+      this.error.set('Enter a name, provider URL and model before enabling the assistant.');
+      return;
+    }
+    this.saving.set(true);
+    this.error.set('');
+    this.message.set('');
+    this.http.put<SettingsResponse>(this.url(), {
+      settings: { ...settings, profileFields: [...new Set(profileFields.split(',').map(field => field.trim()).filter(Boolean))],
+        capabilities: this.capabilities(), resources: this.selectedResources() },
+      apiKey,
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: response => {
+        if (appId !== this.appId) return;
+        this.apiKeyConfigured.set(response.apiKeyConfigured);
+        this.form.controls.apiKey.setValue('');
+        this.message.set('Assistant settings saved.');
+        this.saving.set(false);
+      },
+      error: error => {
+        if (appId !== this.appId) return;
+        this.error.set(this.errorMessage(error, 'Assistant settings could not be saved.'));
+        this.saving.set(false);
+      }
+    });
+  }
+
+  private url(): string { return `${baseApi}/app/${this.appId}/user-assistant`; }
+
+  private errorMessage(error: unknown, fallback: string): string {
+    if (error instanceof HttpErrorResponse) {
+      if (typeof error.error === 'string' && error.error.trim()) return error.error;
+      if (typeof error.error?.message === 'string') return error.error.message;
+    }
+    return fallback;
+  }
+}

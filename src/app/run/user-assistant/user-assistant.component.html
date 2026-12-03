@@ -1,0 +1,152 @@
+@if (screenEnabled()) {
+  @if (!opened()) {
+    <button type="button" class="assistant-launcher btn btn-primary rounded-pill shadow print-hide"
+      (click)="opened.set(true)">{{ availability()?.name }}</button>
+  } @else {
+    <aside class="assistant-panel d-flex flex-column bg-body text-body border rounded shadow print-hide"
+      role="region" [attr.aria-label]="availability()?.name">
+      <header class="d-flex align-items-center justify-content-between border-bottom p-3">
+        <strong>{{ availability()?.name }}</strong>
+        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="opened.set(false)" aria-label="Close assistant">Close</button>
+      </header>
+      <div class="flex-grow-1 overflow-auto p-3" role="log" aria-live="polite">
+        @if (availability()?.greeting) {
+          <p class="assistant-message">{{ availability()?.greeting }}</p>
+        }
+        <p class="small text-body-secondary">
+          Messages and configured profile fields{{ availability()?.profileFields?.length ? ' (' + availability()?.profileFields?.join(', ') + ')' : '' }} are sent to the configured AI provider.
+          Questions also include compatible visible screen text, form values, or dashboard chart data.
+        </p>
+        @if (activeScreen(); as screen) {
+          <p class="small text-body-secondary">Current screen: {{ screen.type }}</p>
+        }
+        @if (activeScreen()?.type === 'lookup' && !availability()?.capabilities?.['lookupSave']
+            && !availability()?.capabilities?.['lookupImport']) {
+          <p class="small text-body-secondary">Lookup actions are not enabled for this assistant.</p>
+        }
+        @for (message of messages(); track $index) {
+          @if (message.role === 'assistant') {
+            <div class="assistant-message assistant-markdown rounded p-2 mb-2 bg-body-tertiary"
+              [innerHTML]="message.html"></div>
+          } @else {
+            <div class="assistant-message rounded p-2 mb-2 bg-primary-subtle">{{ message.content }}</div>
+          }
+        }
+        @if (loading()) { <p role="status">Thinking...</p> }
+        @if (error()) { <p class="text-danger" role="alert">{{ error() }}</p> }
+        @if (contextNotice()) { <p class="text-body-secondary" role="status">{{ contextNotice() }}</p> }
+        @if (pendingLookup(); as pending) {
+          <div class="border rounded p-2 mb-2">
+            <p class="small fw-semibold">Review {{ pending.entries.length }} proposed lookup entries before saving:</p>
+            <div class="table-responsive">
+              <table class="table table-sm table-bordered small assistant-review-table">
+                <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+                <tbody>
+                  @for (row of lookupReviewRows(); track $index) {
+                    <tr><th scope="row">{{ row.field }}</th><td>{{ row.value }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm me-2" [disabled]="loading()" (click)="saveLookup()">Save entries</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingLookup.set(null)">Discard</button>
+          </div>
+        }
+        @if (pendingForm(); as pending) {
+          <div class="border rounded p-2 mb-2">
+            <p class="small fw-semibold">Review proposed form values. Child rows will be added to existing rows. Applying does not save the form.</p>
+            <div class="table-responsive">
+              <table class="table table-sm table-bordered small assistant-review-table">
+                <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+                <tbody>
+                  @for (row of formReviewRows(); track $index) {
+                    <tr><th scope="row">{{ row.field }}</th><td>{{ row.value }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm me-2" [disabled]="loading()" (click)="applyForm()">Apply to form</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingForm.set(null)">Discard</button>
+          </div>
+        }
+        @if (pendingDataset(); as pending) {
+          <div class="border rounded p-2 mb-2">
+            <p class="small fw-semibold">Review {{ pending.entries.length }} proposed dataset entries. Saving creates drafts, not submissions.</p>
+            <div class="table-responsive">
+              <table class="table table-sm table-bordered small assistant-review-table">
+                <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+                <tbody>
+                  @for (row of datasetReviewRows(); track $index) {
+                    <tr><th scope="row">{{ row.field }}</th><td>{{ row.value }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm me-2" [disabled]="loading()" (click)="saveDataset()">Save drafts</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingDataset.set(null)">Discard</button>
+          </div>
+        }
+      </div>
+      <footer class="border-top flex-shrink-0">
+        @if (formActions(); as actions) {
+          <div class="d-flex flex-wrap align-items-center gap-2 px-3 pt-3">
+            @if (actions.save) {
+              <button type="button" class="btn btn-outline-primary btn-sm"
+                [disabled]="loading() || !actions.available" (click)="saveForm()">
+                Save form
+              </button>
+            }
+            @if (actions.submit) {
+              <button type="button" class="btn btn-primary btn-sm"
+                [disabled]="loading() || !actions.available" (click)="submitForm()">
+                Submit form
+              </button>
+            }
+            @if (!actions.available) {
+              <span class="small text-body-secondary">Available when the form has finished loading.</span>
+            }
+          </div>
+        }
+        <div class="assistant-prompt" [class.is-dragging-files]="draggingFiles()"
+          (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDrop($event)">
+          <label class="visually-hidden" for="user-assistant-prompt">Message</label>
+          <textarea id="user-assistant-prompt" class="assistant-textarea form-control" rows="4"
+            maxlength="16000" [formControl]="prompt" [readOnly]="loading()"
+            (keydown)="onKeydown($event)" (paste)="onPaste($event)"
+            placeholder="Ask a question or describe data"></textarea>
+          <input #filePicker class="d-none" type="file" multiple
+            [accept]="attachmentAccept"
+            [disabled]="loading()" (change)="onFilesSelected($event)">
+          @if (attachments().length) {
+            <div class="d-flex flex-wrap gap-2 px-3 pb-2" role="list" aria-label="Attached files">
+              @for (file of attachments(); track $index) {
+                <span class="assistant-file-chip" role="listitem" [title]="file.name">
+                  <fa-icon [icon]="paperclip" [fixedWidth]="true"></fa-icon>
+                  <span class="text-truncate">{{ file.name }}</span>
+                  <button type="button" class="btn-close btn-close-sm" [disabled]="loading()"
+                    [attr.aria-label]="'Remove ' + file.name" (click)="removeAttachment($index)"></button>
+                </span>
+              }
+            </div>
+          }
+          <div class="assistant-prompt-actions gap-2">
+            <button type="button" class="assistant-icon-button"
+              [disabled]="loading() || attachments().length >= maxAttachments"
+              aria-label="Attach files" [title]="'Attach ' + attachmentTypes + ' (4 MB each, 8 MB total)'"
+              (click)="filePicker.click()">
+              <fa-icon [icon]="paperclip" [fixedWidth]="true"></fa-icon>
+            </button>
+            <button type="button" class="assistant-send-button" [disabled]="!canSend()" (click)="send()">
+              <fa-icon [icon]="paperPlane" [fixedWidth]="true"></fa-icon>
+              Send
+            </button>
+          </div>
+          <div class="assistant-prompt-hint">
+            <span>Drop or paste files</span>
+            <span>Ctrl+Enter</span>
+          </div>
+        </div>
+      </footer>
+    </aside>
+  }
+}

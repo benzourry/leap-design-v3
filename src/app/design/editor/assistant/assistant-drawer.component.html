@@ -180,7 +180,7 @@
           placeholder="Describe what you want to build or change…"></textarea>
 
         <input #filePicker class="d-none" type="file" multiple
-          accept="application/pdf,image/png,image/jpeg,image/gif,image/webp"
+          [accept]="attachmentAccept"
           [disabled]="loading() || applying()" (change)="onFilesSelected($event)" />
 
         @if (attachments().length) {
@@ -200,7 +200,7 @@
           <div class="d-flex align-items-center gap-1">
             <button type="button" class="assistant-icon-button"
               [disabled]="loading() || applying() || attachments().length >= maxAttachments"
-              aria-label="Attach files" title="Attach PDF or image (4 MB each, 8 MB total)"
+              aria-label="Attach files" [title]="'Attach ' + attachmentTypes + ' (4 MB each, 8 MB total)'"
               (click)="openFilePicker(filePicker)">
               <fa-icon [icon]="['fas', 'paperclip']" [fixedWidth]="true"></fa-icon>
             </button>

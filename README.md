@@ -114,6 +114,11 @@ reviewed plan saves the source only; review and compile it in Krypta, and audit 
 deployment. Deployments with a custom assistant action schema must include
 `create_krypta_contract` with `name` and `source` payload fields.
 
+Both the creator assistant and the runtime user assistant accept PDF, Word (`.doc`, `.docx`),
+Excel (`.xlsx`), PowerPoint (`.pptx`), PNG, JPEG, GIF, and WebP attachments (4 MB each, 8 MB
+total per request). PDF and Office files are converted to text by the backend, so they must
+contain selectable text; images require a vision-capable model.
+
 
 ## ⚙️ LEAP Lambda (Function-as-a-Service)
 - Lightweight serverless environment for building custom logic.

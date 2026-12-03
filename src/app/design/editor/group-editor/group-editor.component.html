@@ -289,7 +289,7 @@
 
         @if ((appUserList()?.length) > 0) {
           <div class="pagination-rounded d-flex justify-content-center">
-            @if (appUserTotal()>pageSize) {
+            @if (appUserTotal()>appUserPageSize) {
               <ngb-pagination [collectionSize]="appUserTotal()"
                 [pageSize]="appUserPageSize" [(page)]="appUserPageNumber" [maxSize]="10"
                 (pageChange)="getAppUserList(appUserPageNumber,params)" boundaryLinks="false"

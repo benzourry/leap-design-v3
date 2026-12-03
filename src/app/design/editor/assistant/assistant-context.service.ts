@@ -635,6 +635,8 @@ function summarizeDataset(dataset: any, fallback: any, hasDetail: boolean): Assi
       label: clampText(item.label),
       code: item.code,
       type: item.type,
+      root: item.root,
+      prefix: item.prefix,
       sortOrder: item.sortOrder,
     })),
     actions: asList(source.actions),

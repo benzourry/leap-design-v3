@@ -1,0 +1,117 @@
+<div class="container-fluid p-4">
+  <h4>User Assistant</h4>
+  <p class="text-body-secondary">Configure the user assistant for this app.</p>
+  <div class="alert alert-warning" role="status">
+    Runtime supports questions using visible screen text and form values, compatible dashboard chart data, reviewed form filling, reviewed dataset draft creation for compatible standalone forms, and reviewed lookup extraction/import. This context and configured profile fields are sent to the AI provider automatically. Dataset Add must be enabled; custom add conditions, previous-entry forms, forms with dynamic defaults or field actions, and forms requiring privacy consent use the normal Add flow. Dataset imports save entries individually; check the dataset before retrying if a save fails. Form access granted only by a custom condition or a single-form fallback cannot yet be verified by the assistant. Full dataset lists are not fetched. Form saving and submission run the form's own actions, so its validation, privacy consent, and post-save behavior still apply.
+  </div>
+  @if (error()) {
+    <div class="alert alert-danger" role="alert">{{ error() }}</div>
+  }
+  @if (message()) {
+    <div class="alert alert-success" role="status">{{ message() }}</div>
+  }
+  @if (loading()) {
+    <p role="status">Loading assistant settings...</p>
+  } @else if (loaded()) {
+    <form [formGroup]="form" (ngSubmit)="save()">
+      <div class="form-check form-switch mb-4">
+        <input id="assistant-enabled" type="checkbox" class="form-check-input" formControlName="enabled">
+        <label for="assistant-enabled" class="form-check-label">Enable assistant</label>
+      </div>
+
+      @if (form.controls.enabled.value) {
+        <div class="row">
+          <div class="col-lg-7">
+            <h5>Provider</h5>
+            <div class="mb-3">
+              <label for="assistant-provider" class="form-label">AI provider</label>
+              <select id="assistant-provider" class="form-select" [value]="provider()" (change)="setProvider($event)">
+                <option value="">Select a provider</option>
+                @for (item of providers; track item.url) {
+                  <option [value]="item.url">{{ item.name }}</option>
+                }
+                <option value="custom">Custom</option>
+              </select>
+            </div>
+            @if (provider() === 'custom') {
+              <div class="mb-3">
+                <label for="assistant-url" class="form-label">API base URL</label>
+                <input id="assistant-url" class="form-control" type="url" formControlName="apiBaseUrl">
+              </div>
+            }
+            <p class="small text-body-secondary">The endpoint must support OpenAI-compatible chat completions.</p>
+            <div class="mb-3">
+              <label for="assistant-key" class="form-label">API key</label>
+              <input id="assistant-key" class="form-control" type="password" formControlName="apiKey"
+                autocomplete="new-password" [placeholder]="apiKeyConfigured() ? 'Leave blank to keep the saved key' : 'Enter API key'">
+            </div>
+            <div class="mb-3">
+              <label for="assistant-model" class="form-label">Model</label>
+              <div class="input-group">
+                <input id="assistant-model" class="form-control" formControlName="model" list="app-assistant-models">
+                <button class="btn btn-outline-secondary" type="button" (click)="loadModels()"
+                  [disabled]="modelsLoading() || !form.controls.apiBaseUrl.value">
+                  {{ modelsLoading() ? 'Loading...' : 'Load models' }}
+                </button>
+              </div>
+              <datalist id="app-assistant-models">
+                @for (model of models(); track model) { <option [value]="model"></option> }
+              </datalist>
+            </div>
+            <h5 class="mt-4">Customization</h5>
+            <div class="mb-3">
+              <label for="assistant-profile-fields" class="form-label">User profile fields</label>
+              <input id="assistant-profile-fields" class="form-control" formControlName="profileFields"
+                placeholder="name, email">
+              <div class="form-text">Comma-separated field names from the user's account or identity provider.
+                Only scalar values are shared automatically. Credential-related field names are blocked;
+                select only fields safe to share.</div>
+            </div>
+            <div class="mb-3">
+              <label for="assistant-name" class="form-label">Name</label>
+              <input id="assistant-name" class="form-control" formControlName="name" maxlength="100">
+            </div>
+            <div class="mb-3">
+              <label for="assistant-greeting" class="form-label">Greeting message</label>
+              <textarea id="assistant-greeting" class="form-control" formControlName="greeting" maxlength="2000"></textarea>
+            </div>
+            <div class="mb-3">
+              <label for="assistant-instructions" class="form-label">System instructions</label>
+              <textarea id="assistant-instructions" class="form-control" formControlName="instructions" maxlength="10000" rows="4"></textarea>
+            </div>
+          </div>
+          <div class="col-lg-5">
+            <h5>Capabilities</h5>
+            @for (capability of capabilityOptions; track capability.key) {
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" [id]="'cap-' + capability.key"
+                  [checked]="capabilities()[capability.key]" (change)="setCapability(capability.key, $event)">
+                <label class="form-check-label" [for]="'cap-' + capability.key">{{ capability.label }}</label>
+              </div>
+            }
+            <h5 class="mt-4">Allowed resources</h5>
+            <p class="small text-body-secondary">Only selected resources can be used by the assistant.</p>
+            @for (type of resourceTypes; track type.key) {
+              <fieldset class="mb-3">
+                <legend class="fs-6">{{ type.label }}</legend>
+                @for (resource of resources()[type.key]; track resource.id) {
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" [id]="'resource-' + type.key + '-' + resource.id"
+                      [checked]="selectedResources()[type.key].includes(resource.id)"
+                      (change)="setResource(type.key, resource.id, $event)">
+                    <label class="form-check-label" [for]="'resource-' + type.key + '-' + resource.id">{{ resource.label }}</label>
+                  </div>
+                } @empty {
+                  <span class="small text-body-secondary">No resources found.</span>
+                }
+              </fieldset>
+            }
+          </div>
+        </div>
+      }
+      <button type="submit" class="btn btn-primary mt-3" [disabled]="saving()">
+        {{ saving() ? 'Saving...' : 'Save settings' }}
+      </button>
+    </form>
+  }
+</div>

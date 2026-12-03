@@ -19,6 +19,7 @@ import { LookupService } from '../_service/lookup.service';
 import { RunService } from '../_service/run.service';
 import { NgSelectComponent } from '@ng-select/ng-select';
 import { forkJoin } from 'rxjs';
+import { UserAssistantUpdatesService } from '../user-assistant/user-assistant-updates.service';
 
 @Component({
     selector: 'app-lookup',
@@ -73,8 +74,12 @@ export class LookupComponent implements OnInit {
     private utilityService = inject(UtilityService)
     private cdr = inject(ChangeDetectorRef);
     private destroyRef = inject(DestroyRef); 
+    private assistantUpdates = inject(UserAssistantUpdatesService);
 
     constructor() {
+        this.assistantUpdates.lookupChanged.pipe(takeUntilDestroyed()).subscribe(id => {
+            if (id === this.lookupId()) this.getLookupEntryList(1);
+        });
         this.location.onPopState(() => this.modalService.dismissAll(''));
         
         this.utilityService.testOnline$()

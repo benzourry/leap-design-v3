@@ -101,6 +101,20 @@ describe('AssistantDrawerComponent attachments', () => {
     expect(component.attachments()).toEqual([file]);
   });
 
+  it('attaches Word, Excel, and PowerPoint files', () => {
+    const files = [
+      new File(['doc'], 'legacy.doc', { type: 'application/msword' }),
+      new File(['docx'], 'leave.docx', { type: '' }),
+      new File(['xlsx'], 'budget.xlsx', { type: 'application/octet-stream' }),
+      new File(['pptx'], 'deck.pptx', { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }),
+    ];
+
+    component.onDrop(new DragEvent('drop', { dataTransfer: transfer(...files), cancelable: true }));
+
+    expect(component.error()).toBe('');
+    expect(component.attachments()).toEqual(files);
+  });
+
   it('attaches pasted images without interfering with text paste', () => {
     const image = new File(['image'], 'image.png', { type: 'image/png' });
     const imagePaste = new ClipboardEvent('paste', { clipboardData: transfer(image), cancelable: true });

@@ -15,7 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with LEAP.  If not, see <http://www.gnu.org/licenses/>.
 
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit, computed, effect, forwardRef, inject, input, output, signal, viewChild, untracked, Signal } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, OnDestroy, OnInit, computed, effect, forwardRef, inject, input, output, signal, viewChild, untracked, Signal } from '@angular/core';
 import { UserService } from '../../_shared/service/user.service';
 import { NgbAccordionDirective, NgbModal, NgbNav } from '@ng-bootstrap/ng-bootstrap';
 import { RouterLink } from '@angular/router';
@@ -43,6 +43,7 @@ import { RunService } from '../_service/run.service';
 import { PageTitleService } from '../../_shared/service/page-title-service';
 import { ListComponent } from '../list/list.component';
 import { ScreenComponent } from '../screen/screen.component';
+import { UserAssistantUpdatesService } from '../user-assistant/user-assistant-updates.service';
 
 @Component({
     selector: 'app-view',
@@ -66,6 +67,8 @@ export class ViewComponent implements OnInit, OnDestroy {
   private logService = inject(LogService);
   private cdr = inject(ChangeDetectorRef);
   private pageTitleService = inject(PageTitleService);
+  private assistantUpdates = inject(UserAssistantUpdatesService);
+  private destroyRef = inject(DestroyRef);
 
   lookupIds: any[];
   user = computed<any>(() => this.runService.$user());
@@ -131,6 +134,10 @@ export class ViewComponent implements OnInit, OnDestroy {
   ServerDate = ServerDate;
 
   constructor() {
+    this.destroyRef.onDestroy(this.assistantUpdates.registerFormContext((formId, action) => {
+      if (this.asComp() || Number(this.formId()) !== formId || action !== 'view') return null;
+      return { authorized: !this.loading() && this.isAuthorized(), entryId: this.entry?.id ?? null };
+    }));
     this.utilityService.testOnline$().subscribe(online => this.offline.set(!online));
 
     effect(() => {

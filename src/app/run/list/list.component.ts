@@ -45,6 +45,7 @@ import { StepWizardComponent } from '../_component/step-wizard.component';
 import { UserEntryFilterComponent } from '../_component/user-entry-filter/user-entry-filter.component';
 import { ViewportService } from '../../_shared/service/viewport.service';
 import { PullToRefreshDirective } from '../_directive/pull-to-refresh.directive';
+import { UserAssistantUpdatesService } from '../user-assistant/user-assistant-updates.service';
 
 @Component({
   selector: 'app-list',
@@ -77,6 +78,7 @@ export class ListComponent implements OnInit, OnDestroy {
   private cdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
   private viewport = inject(ViewportService);
+  private assistantUpdates = inject(UserAssistantUpdatesService);
 
   groupByPipe = new GroupByPipe();
 
@@ -220,6 +222,9 @@ export class ListComponent implements OnInit, OnDestroy {
 
   constructor() {
     this.utilityService.testOnline$().pipe(takeUntilDestroyed()).subscribe(online => this.offline.set(!online));
+    this.assistantUpdates.datasetChanged.pipe(takeUntilDestroyed()).subscribe(id => {
+      if (Number(this.datasetId()) === id && this.dataset()) this.getEntryList(this.pageNumber(), this.sort());
+    });
 
     effect(() => {
         const id = this.datasetId();

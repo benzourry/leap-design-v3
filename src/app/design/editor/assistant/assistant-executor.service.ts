@@ -209,7 +209,7 @@ export class AssistantExecutorService {
       case 'create_dataset':
         return this.createDataset(appId, action, refs, forms, changed);
       case 'add_dataset_item':
-        return this.addDatasetItem(action, refs, changed);
+        return this.addDatasetItem(action, refs, forms, changed);
       case 'update_dataset_item':
         return this.updateDatasetItem(action, refs, changed);
       case 'remove_dataset_item':
@@ -786,6 +786,7 @@ export class AssistantExecutorService {
   private async addDatasetItem(
     action: AddDatasetItemAction,
     refs: Map<string, ResolvedRef>,
+    forms: Map<number, any>,
     changed: AssistantChanged
   ) {
     const { datasetRef, ...payload } = action.payload;
@@ -798,10 +799,25 @@ export class AssistantExecutorService {
       payload.code ?? suggestCode(payload.label, 'column'),
       items
     );
+    const datasetFormId = dataset.form && typeof dataset.form === 'object' ? dataset.form.id : dataset.form;
+    const formId = datasetFormId ?? dataset.formId ?? payload.formId;
+    // The dataset editor stores each column with the form section it belongs to (root/prefix/type).
+    // The plan only knows labels and codes, so derive those values here instead of trusting the model.
+    let form: any = null;
+    if (formId !== undefined && formId !== null && Number.isFinite(Number(formId))) {
+      try {
+        form = await this.snapshot(Number(formId), forms);
+      } catch {
+        form = null;
+      }
+    }
+    const placement = this.datasetItemPlacement(form, code, payload);
     const item = {
       ...payload,
+      ...placement,
       code,
-      sortOrder: payload.sortOrder ?? items.length,
+      ...(formId !== undefined && formId !== null ? { formId } : {}),
+      sortOrder: payload.sortOrder ?? this.nextDatasetItemSortOrder(items),
       x: { ...(payload.x ?? {}) },
     };
     const saved = await firstValueFrom(this.datasetService.updateDatasetItem(datasetId, item));
@@ -1677,6 +1693,53 @@ export class AssistantExecutorService {
     return `${code}_${n}`;
   }
 
+  private datasetItemPlacement(form: any, code: string, payload: Omit<AddDatasetItemAction['payload'], 'datasetRef'>) {
+    const requestedRoot = payload.root === undefined || payload.root === null ? '' : String(payload.root).trim();
+    const lookupRoot = requestedRoot === 'prev' ? 'prev' : 'data';
+    const section = this.findDatasetItemSection(form, code, lookupRoot);
+    const tierSource = lookupRoot === 'prev' ? form?.prev : form;
+    const tier = section?.type === 'approval'
+      ? asArray(tierSource?.tiers).find((entry: any) => Number(entry?.section?.id) === Number(section.id))
+      : undefined;
+    let root: string;
+    if (tier) {
+      root = String(tier.id);
+    } else if (requestedRoot === 'data' || requestedRoot === 'prev' || /^\d+$/.test(requestedRoot)) {
+      root = requestedRoot;
+    } else {
+      root = 'data';
+    }
+    const sectionType = section?.type ? String(section.type) : '';
+    const type = sectionType || (isDatasetItemType(payload.type) ? payload.type : 'section');
+    return {
+      root,
+      type,
+      prefix: datasetItemPrefix(root, section),
+    };
+  }
+
+  private nextDatasetItemSortOrder(items: any[]): number {
+    let max: number | undefined;
+    items.forEach((item) => {
+      const order = Number(item?.sortOrder);
+      if (Number.isFinite(order)) max = max === undefined ? order : Math.max(max, order);
+    });
+    return max === undefined ? items.length : max + 1;
+  }
+
+  private findDatasetItemSection(form: any, code: string, root: 'data' | 'prev'): any | undefined {
+    const tree = root === 'prev' ? form?.prev : form;
+    const sections = asArray(tree?.sections);
+    const listSection = sections.find((section) =>
+      section?.type === 'list' && String(section?.code) === code
+    );
+    if (listSection) return listSection;
+    return sections.find((section) =>
+      section?.type !== 'list'
+      && asArray(section?.items).some((item: any) => String(item?.code) === code)
+    );
+  }
+
   private uniqueDatasetItemCode(code: string, items: any[]): string {
     const taken = new Set(items.map((item) => String(item.code)));
     if (!taken.has(code)) return code;
@@ -1715,6 +1778,16 @@ function assertValidTemplate(content: string) {
 
 function asArray(value: unknown): any[] {
   return Array.isArray(value) ? value : [];
+}
+
+function isDatasetItemType(value: unknown): value is 'section' | 'list' | 'approval' {
+  return value === 'section' || value === 'list' || value === 'approval';
+}
+
+/** Mirrors edit-dataset.component.ts getPrefix() so assistant columns match editor columns. */
+function datasetItemPrefix(root: string, section: any): string {
+  const base = root === 'prev' ? '$prev$' : root === 'data' ? '$' : `$$.${root}`;
+  return section?.type === 'list' ? `${base}.${section.code}*` : base;
 }
 
 function uniqueCode(code: string, entries: any[]): string {

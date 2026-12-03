@@ -342,6 +342,9 @@
             <router-outlet></router-outlet>
           </div>
         </div>
+        @if (app()?.id) {
+          <app-user-assistant [appId]="app().id"></app-user-assistant>
+        }
       }
     } @else {
       <div class="d-flex justify-content-center align-items-center flex-column wrapper m-a p-3">

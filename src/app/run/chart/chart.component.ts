@@ -15,7 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with LEAP.  If not, see <http://www.gnu.org/licenses/>.
 
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit, computed, inject, input, output, signal, DestroyRef, forwardRef, viewChild, TemplateRef } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit, computed, inject, input, output, signal, DestroyRef, ElementRef, forwardRef, viewChild, TemplateRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbDateAdapter, NgbModal, NgbPagination, NgbPaginationFirst, NgbPaginationLast, NgbPaginationNext, NgbPaginationPrevious } from '@ng-bootstrap/ng-bootstrap';
 // import * as dayjs from 'dayjs';
@@ -29,6 +29,7 @@ import { DecimalPipe, JsonPipe, NgClass, NgStyle, SlicePipe } from '@angular/com
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { UserEntryFilterComponent } from '../_component/user-entry-filter/user-entry-filter.component';
 import { EntryService } from '../_service/entry.service';
+import { assistantChartData, UserAssistantUpdatesService } from '../user-assistant/user-assistant-updates.service';
 import { LookupService } from '../_service/lookup.service';
 import { RunService } from '../_service/run.service';
 import { Observable } from 'rxjs';
@@ -61,9 +62,12 @@ export class ChartComponent implements OnInit {
   private modalService = inject(NgbModal);
   private cdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef); // <-- Added for subscription cleanup
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly assistantUpdates = inject(UserAssistantUpdatesService);
 
 
   chart = input<any>();
+  assistantDashboardId = input<number | null>(null);
   maxState = input<any>();
   onEnterMaxState = output<number>();
   onExitMaxState = output<boolean>();
@@ -120,6 +124,9 @@ export class ChartComponent implements OnInit {
   });
 
   ngOnInit() {
+    const unregister = this.assistantUpdates.registerChart(root =>
+      assistantChartData(root, this.element.nativeElement, this.assistantDashboardId(), this.chart(), this.chartDataset()));
+    this.destroyRef.onDestroy(unregister);
     if (this.chart().formId) {
       this.runService.getRunForm(this.chart().formId)
         .pipe(takeUntilDestroyed(this.destroyRef))
@@ -146,6 +153,7 @@ export class ChartComponent implements OnInit {
           },
       })
     }
+
     this.loadChartData();
   }
 

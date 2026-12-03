@@ -417,6 +417,9 @@
             [fixedWidth]="true"></fa-icon>
         }
     </a>
+    <a class="pointer element text-truncate" [routerLink]="['/design',app?.id,'ui','user-assistant']" routerLinkActive="active">
+        <fa-icon [icon]="['fas','robot']" [fixedWidth]="true" class="me-2"></fa-icon>User Assistant
+    </a>
     <div class="utilities-heading">Workspace &amp; Utilities</div>
     <a class="pointer text-truncate" (click)="importMetadata(importMetadataTpl)">
         <fa-icon class="float-start" [icon]="['fas','file-import']" [fixedWidth]="true"></fa-icon>

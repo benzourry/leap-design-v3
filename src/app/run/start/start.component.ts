@@ -44,6 +44,7 @@ import { IconSplitPipe } from '../../_shared/pipe/icon-split.pipe';
 import { ThemeToggleComponent } from "../_component/theme-toggle.component";
 import { ListComponent } from '../list/list.component';
 import { ScreenComponent } from '../screen/screen.component';
+import { UserAssistantComponent } from '../user-assistant/user-assistant.component';
 
 @Component({
   selector: 'app-start',
@@ -52,7 +53,8 @@ import { ScreenComponent } from '../screen/screen.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink, FaIconComponent, RegisterComponent, PageTitleComponent, NgbCollapse,
-    NgClass, NgStyle, RouterLinkActive, RouterOutlet, SafePipe, IconSplitPipe, ThemeToggleComponent
+    NgClass, NgStyle, RouterLinkActive, RouterOutlet, SafePipe, IconSplitPipe, ThemeToggleComponent,
+    UserAssistantComponent
   ]
 })
 export class StartComponent implements OnInit, OnDestroy {

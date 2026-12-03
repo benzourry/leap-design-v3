@@ -21,7 +21,7 @@
           @for (chart of dashboard()?.charts; track chart.id) {
             @if ((!maxState() || max()==chart.id) && preCheck(chart, {})) {
               <div [ngClass]="maxState()?'col-sm-12':chart.size">
-                <app-chart [chart]="chart" [maxState]="maxState()" (onEnterMaxState)="enterMaxState($event)"
+                <app-chart [chart]="chart" [assistantDashboardId]="dashboard()?.id" [maxState]="maxState()" (onEnterMaxState)="enterMaxState($event)"
                   (onExitMaxState)="exitMaxState()" [scopeId]="scopeId()" [param]="param()"></app-chart>
               </div>
             }

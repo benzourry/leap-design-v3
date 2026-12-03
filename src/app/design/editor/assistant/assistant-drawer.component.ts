@@ -36,6 +36,11 @@ import {
   AssistantPlanResponse,
 } from './assistant.types';
 import { compileTpl } from '../../../_shared/utils';
+import {
+  ASSISTANT_ATTACHMENT_ACCEPT,
+  ASSISTANT_ATTACHMENT_TYPES,
+  assistantAttachmentType,
+} from '../../../_shared/assistant-attachment';
 
 /**
  * Right-side drawer where a creator describes what they want and reviews the proposed plan.
@@ -84,6 +89,8 @@ export class AssistantDrawerComponent implements OnInit {
   readonly entityPickerError = signal('');
   readonly includedEntities = signal<AssistantPromptEntity[]>([]);
   readonly maxAttachments = ASSISTANT_MAX_ATTACHMENTS;
+  readonly attachmentAccept = ASSISTANT_ATTACHMENT_ACCEPT;
+  readonly attachmentTypes = ASSISTANT_ATTACHMENT_TYPES;
   readonly settings = signal<AssistantProfile | null>(null);
   readonly maxPromptChars = ASSISTANT_MAX_PROMPT_CHARS;
   readonly history = signal<AssistantChatMessage[]>([]);
@@ -329,8 +336,8 @@ export class AssistantDrawerComponent implements OnInit {
     const attachments = [...this.attachments()];
     let totalBytes = attachments.reduce((total, file) => total + file.size, 0);
     for (const file of selected) {
-      if (!supportedAttachmentType(file)) {
-        this.error.set(`${file.name} is not supported. Attach a PDF or PNG, JPEG, GIF, or WebP image.`);
+      if (!assistantAttachmentType(file)) {
+        this.error.set(`${file.name} is not supported. Attach a ${ASSISTANT_ATTACHMENT_TYPES} file.`);
         continue;
       }
       if (file.size > ASSISTANT_MAX_ATTACHMENT_BYTES) {
@@ -589,13 +596,6 @@ export class AssistantDrawerComponent implements OnInit {
   }
 }
 
-function supportedAttachmentType(file: File): boolean {
-  const type = file.type.toLowerCase();
-  if (['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(type)) return true;
-  if (type) return false;
-  return /\.(pdf|png|jpe?g|gif|webp)$/i.test(file.name);
-}
-
 function localId(
   context: AssistantLocalContext,
   type: Exclude<AssistantLocalContext['type'], 'app' | 'navigation'>
@@ -616,26 +616,12 @@ function readAttachment(file: File): Promise<AssistantAttachment> {
       }
       resolve({
         name: file.name,
-        mimeType: normalizedAttachmentType(file),
+        mimeType: assistantAttachmentType(file),
         dataBase64: dataUrl.slice(separator + 1),
       });
     };
     reader.readAsDataURL(file);
   });
-}
-
-function normalizedAttachmentType(file: File): string {
-  if (file.type) return file.type.toLowerCase();
-  const extension = file.name.split('.').pop()?.toLowerCase();
-  switch (extension) {
-    case 'pdf': return 'application/pdf';
-    case 'png': return 'image/png';
-    case 'jpg':
-    case 'jpeg': return 'image/jpeg';
-    case 'gif': return 'image/gif';
-    case 'webp': return 'image/webp';
-    default: return '';
-  }
 }
 
 function friendlyAssistantWarning(warning: string): string {
