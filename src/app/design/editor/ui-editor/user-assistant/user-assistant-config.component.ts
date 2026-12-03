@@ -3,6 +3,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faAngleDown, faInfoCircle } from '@fortawesome/free-solid-svg-icons';
 import { forkJoin, switchMap } from 'rxjs';
 import { baseApi } from '../../../../_shared/constant.service';
 import { AssistantContextService } from '../../assistant/assistant-context.service';
@@ -42,9 +44,10 @@ function emptyResources(): Record<ResourceType, number[]> {
 
 @Component({
   selector: 'app-user-assistant-config',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, FaIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './user-assistant-config.component.html'
+  templateUrl: './user-assistant-config.component.html',
+  styleUrl: './user-assistant-config.component.scss'
 })
 export class UserAssistantConfigComponent {
   private readonly http = inject(HttpClient);
@@ -101,6 +104,9 @@ export class UserAssistantConfigComponent {
   readonly message = signal('');
   readonly error = signal('');
   readonly provider = signal('');
+  readonly aboutOpen = signal(false);
+  readonly aboutIcon = faInfoCircle;
+  readonly chevronIcon = faAngleDown;
   private appId = 0;
 
   constructor() {
@@ -155,6 +161,10 @@ export class UserAssistantConfigComponent {
         this.loading.set(false);
       }
     });
+  }
+
+  toggleAbout(): void {
+    this.aboutOpen.update(open => !open);
   }
 
   setProvider(event: Event): void {

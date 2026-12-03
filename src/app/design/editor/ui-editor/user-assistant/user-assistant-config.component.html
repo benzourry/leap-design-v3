@@ -1,9 +1,6 @@
 <div class="container-fluid p-4">
   <h4>User Assistant</h4>
   <p class="text-body-secondary">Configure the user assistant for this app.</p>
-  <div class="alert alert-warning" role="status">
-    Runtime supports questions using visible screen text and form values, compatible dashboard chart data, reviewed form filling, reviewed dataset draft creation for compatible standalone forms, and reviewed lookup extraction/import. This context and configured profile fields are sent to the AI provider automatically. Dataset Add must be enabled; custom add conditions, previous-entry forms, forms with dynamic defaults or field actions, and forms requiring privacy consent use the normal Add flow. Dataset imports save entries individually; check the dataset before retrying if a save fails. Form access granted only by a custom condition or a single-form fallback cannot yet be verified by the assistant. Full dataset lists are not fetched. Form saving and submission run the form's own actions, so its validation, privacy consent, and post-save behavior still apply.
-  </div>
   @if (error()) {
     <div class="alert alert-danger" role="alert">{{ error() }}</div>
   }
@@ -114,4 +111,42 @@
       </button>
     </form>
   }
+
+  <section class="assistant-about card mt-4">
+    <button type="button" class="assistant-about__header" (click)="toggleAbout()"
+      [attr.aria-expanded]="aboutOpen()" aria-controls="assistant-about-body">
+      <fa-icon [icon]="aboutIcon" class="assistant-about__info" [fixedWidth]="true"></fa-icon>
+      <span class="assistant-about__title">About User (Runtime) Assistant</span>
+      <fa-icon [icon]="chevronIcon" class="assistant-about__chevron" [class.is-open]="aboutOpen()"></fa-icon>
+    </button>
+    <div id="assistant-about-body" class="assistant-about__body" [hidden]="!aboutOpen()">
+      <div class="assistant-about__grid">
+        <div>
+          <h5 class="assistant-about__heading">What it can do</h5>
+          <ul class="assistant-about__list">
+            <li><strong>Answer questions</strong> using visible screen text, current form values, and compatible dashboard chart data.</li>
+            <li><strong>Assist with actions (with your review):</strong> Fill out forms, create dataset drafts for compatible standalone forms, and extract or import lookups.</li>
+          </ul>
+        </div>
+
+        <div>
+          <h5 class="assistant-about__heading">Data &amp; privacy</h5>
+          <ul class="assistant-about__list">
+            <li>Visible on-screen context and your configured profile fields are automatically sent to the AI provider.</li>
+            <li>Full dataset lists are not fetched.</li>
+          </ul>
+        </div>
+
+        <div>
+          <h5 class="assistant-about__heading">How forms &amp; datasets behave</h5>
+          <ul class="assistant-about__list">
+            <li><strong>Saving &amp; submitting:</strong> Forms always run their own built-in actions—standard validation, privacy consent, and post-save behaviors still apply.</li>
+            <li><strong>Adding entries:</strong> <em>Dataset Add</em> must be enabled. Forms with custom add conditions, previous-entry settings, dynamic defaults/field actions, or privacy consent requirements will use the standard Add flow.</li>
+            <li><strong>Importing data:</strong> Dataset entries are saved one by one. If an import fails midway, check the dataset before retrying to avoid duplicates.</li>
+            <li><strong>Access checks:</strong> The assistant cannot currently verify form access if it is granted only through a custom condition or a single-form fallback.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
 </div>

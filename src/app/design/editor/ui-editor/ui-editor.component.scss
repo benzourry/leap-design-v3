@@ -4,6 +4,12 @@
   color: var(--reka-text);
 }
 .group-list > a.element fa-icon { color: var(--reka-text-muted); }
+.group-list > a.element .assistant-icon {
+  width: 1em;
+  height: 1em;
+  vertical-align: -.125em;
+  color: var(--reka-text-muted);
+}
 .group-list > a.element.active { color: var(--reka-accent); }
 
 .utilities-heading {

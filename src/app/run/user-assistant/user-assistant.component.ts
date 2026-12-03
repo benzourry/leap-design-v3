@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -23,6 +24,7 @@ interface Availability {
 interface LookupEntries { importing: boolean; entries: unknown[] }
 interface DatasetEntries { importing: boolean; formId: number; entries: Record<string, unknown>[] }
 interface Attachment { name: string; mimeType: string; dataBase64: string }
+type FormIntent = 'fill' | 'save' | 'submit' | 'chat';
 
 const MAX_ATTACHMENTS = 4;
 const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
@@ -30,7 +32,7 @@ const MAX_ATTACHMENT_TOTAL_BYTES = 8 * 1024 * 1024;
 const MAX_PROMPT_LENGTH = 4000;
 /** Capabilities the assistant can use on each kind of screen. */
 const SCREEN_CAPABILITIES: Record<ResourceType, string[]> = {
-  form: ['formSummarize', 'formFill'],
+  form: ['formSummarize', 'formFill', 'formSave', 'formSubmit'],
   dataset: ['datasetList', 'datasetAdd', 'datasetImport'],
   dashboard: ['dashboardSummarize'],
   screen: ['screenRead'],
@@ -44,39 +46,88 @@ const UNCERTAIN_SAVE = 'The save result is uncertain. Refresh the dataset and ch
 
 @Component({
   selector: 'app-user-assistant',
-  imports: [ReactiveFormsModule, FaIconComponent],
+  imports: [ReactiveFormsModule, FaIconComponent, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './user-assistant.component.html',
   styles: [`
-    .assistant-launcher { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 1050; }
-    .assistant-panel { position: fixed; right: 1rem; bottom: 1rem; width: min(400px, calc(100vw - 2rem));
-      height: min(620px, calc(100dvh - 2rem)); z-index: 1050; }
+    /* Launcher: desktop pill / mobile edge tab. Layout comes from template utilities. */
+    .assistant-launcher { right: 1.25rem; bottom: 1.25rem; z-index: 1050; gap: .55rem;
+      padding: .6rem 1.1rem .6rem .6rem; background: linear-gradient(135deg, #0d6efd, #0747a6);
+      border: 1px solid rgba(255, 255, 255, .22); border-radius: 999px; font-size: .875rem;
+      box-shadow: 0 .5rem 1.5rem rgba(7, 71, 166, .32); cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      animation: launcher-in .24s cubic-bezier(.22, 1, .36, 1);
+      transition: transform .24s cubic-bezier(.22, 1, .36, 1), box-shadow .24s cubic-bezier(.22, 1, .36, 1); }
+    .assistant-launcher:hover { transform: translateY(-2px); box-shadow: 0 .75rem 1.75rem rgba(7, 71, 166, .4); }
+    .assistant-launcher:active { transform: scale(.97); }
+    .assistant-launcher:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 3px; }
+    :host-context([data-bs-theme="dark"]) .assistant-launcher {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8); border-color: rgba(255, 255, 255, .16);
+      box-shadow: 0 .5rem 1.625rem rgba(0, 0, 0, .55); }
+    .assistant-edge-grip { display: none; }
+    .assistant-icon-wrap { width: 1.5rem; height: 1.5rem; }
+    .assistant-icon-wrap .assistant-icon { width: .95rem; height: .95rem; }
+    .assistant-status-dot { top: -1px; right: -1px; width: 7px; height: 7px;
+      background: #4ade80; border: 1.5px solid #0747a6; }
+    :host-context([data-bs-theme="dark"]) .assistant-status-dot { border-color: #1d4ed8; }
+    .assistant-label { white-space: nowrap; }
+
+    @media screen and (max-width: 767.98px) {
+      .assistant-launcher { top: 56%; right: -20px; bottom: auto; gap: 0; padding: .7rem .45rem;
+        border-right: 0; border-radius: 16px 0 0 16px; transform: translateY(-50%);
+        background: linear-gradient(160deg, rgba(13, 110, 253, .94), rgba(7, 71, 166, .96));
+        -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+        box-shadow: -4px 6px 20px rgba(7, 71, 166, .28); animation-name: launcher-in-mobile; }
+      .assistant-launcher:hover { transform: translateY(-50%); }
+      .assistant-launcher:active { transform: translateY(-50%) scale(.97); }
+      .assistant-edge-grip { display: block; flex: 0 0 auto; width: 3px; height: 22px;
+        margin-right: .35rem; background: rgba(255, 255, 255, .55); }
+      .assistant-icon-wrap { width: 1.65rem; height: 1.65rem; }
+      .assistant-label { display: none; }
+    }
+
+    /* Panel: fixed placement/margins come from template utilities. */
+    .assistant-panel { width: min(400px, calc(100vw - 2rem)); height: min(620px, calc(100dvh - 2rem));
+      z-index: 1055; animation: panel-in .26s cubic-bezier(.22, 1, .36, 1); }
+    .assistant-panel.is-closing { animation: panel-out .22s ease forwards; }
+    @media screen and (max-width: 767.98px) {
+      .assistant-panel { animation-name: panel-in-mobile; }
+      .assistant-panel.is-closing { animation-name: panel-out-mobile; }
+    }
+    .assistant-panel .assistant-icon { color: var(--bs-primary); }
+    .assistant-prompt { transition: border-color .15s ease; }
+    .assistant-prompt:focus-within { outline: 2px solid var(--bs-primary); outline-offset: -1px; }
+    .assistant-prompt.is-dragging-files { outline: 2px dashed var(--bs-primary); outline-offset: -2px; }
+    .assistant-textarea { font-size: .875rem; resize: none; }
+    .assistant-icon-button { width: 2rem; height: 2rem; color: var(--bs-secondary-color); background: transparent; }
+    .assistant-icon-button:hover:not(:disabled) { color: var(--bs-body-color); background: var(--bs-secondary-bg); }
+    .assistant-icon-button:disabled { opacity: .45; }
+    .assistant-prompt-hint { font-size: .6875rem; }
+    .assistant-file-chip { max-width: 100%; font-size: .7rem; }
+    .assistant-file-chip .text-truncate { max-width: 9rem; }
     .assistant-message { white-space: pre-wrap; overflow-wrap: anywhere; }
-    .assistant-markdown { white-space: normal; overflow-x: auto; }
     .assistant-review-table { overflow-wrap: anywhere; }
     .assistant-review-table td { white-space: pre-wrap; }
-    .assistant-prompt { position: relative; margin: .75rem; border: 1px solid var(--bs-border-color);
-      border-radius: .75rem; background: var(--bs-body-bg); box-shadow: 0 .125rem .5rem rgba(0, 0, 0, .05); }
-    .assistant-prompt.is-dragging-files { outline: 2px dashed var(--bs-primary); outline-offset: -2px; }
-    .assistant-textarea { min-height: 6rem; padding: .625rem .75rem; resize: none; border: 0; border-radius: 0;
-      background: transparent; box-shadow: none; font-size: .875rem; line-height: 1.45; }
-    .assistant-textarea:focus { box-shadow: none; background: transparent; }
-    .assistant-textarea:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: -2px; border-radius: .75rem; }
-    .assistant-textarea::placeholder { color: var(--bs-secondary-color); opacity: .75; }
-    .assistant-prompt-actions { display: flex; align-items: center; justify-content: space-between;
-      padding: .5rem .625rem .375rem; border-top: 1px solid var(--bs-border-color); }
-    .assistant-icon-button { width: 2rem; height: 2rem; display: inline-flex; align-items: center;
-      justify-content: center; color: var(--bs-secondary-color); background: transparent; border: 0; border-radius: 50%; }
-    .assistant-icon-button:hover:not(:disabled) { color: var(--bs-body-color); background: var(--bs-secondary-bg); }
-    .assistant-send-button { height: 2rem; display: inline-flex; align-items: center; gap: .4rem; padding: 0 .75rem;
-      color: var(--bs-white); background: var(--bs-primary); border: 0; border-radius: 1rem; font-size: .8125rem; font-weight: 600; }
-    .assistant-send-button:disabled, .assistant-icon-button:disabled { opacity: .45; }
-    .assistant-prompt-hint { display: flex; justify-content: space-between; gap: .5rem; padding: 0 .75rem .625rem;
-      color: var(--bs-secondary-color); font-size: .6875rem; }
-    .assistant-file-chip { max-width: 100%; display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .5rem;
-      color: var(--bs-body-color); background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color);
-      border-radius: 1rem; font-size: .7rem; }
-    .assistant-file-chip .text-truncate { max-width: 9rem; }
+    .assistant-icon { width: 1.05em; height: 1.05em; flex: 0 0 auto; }
+
+    @keyframes panel-in {
+      from { opacity: 0; transform: translateY(16px) scale(.97); }
+    }
+    @keyframes panel-out {
+      to { opacity: 0; transform: translateY(16px) scale(.97); }
+    }
+    @keyframes panel-in-mobile {
+      from { opacity: 0; transform: translateX(24px) scale(.98); }
+    }
+    @keyframes panel-out-mobile {
+      to { opacity: 0; transform: translateX(24px) scale(.98); }
+    }
+    @keyframes launcher-in {
+      from { opacity: 0; transform: scale(.85) translateY(8px); }
+    }
+    @keyframes launcher-in-mobile {
+      from { opacity: 0; transform: translateY(-50%) translateX(12px) scale(.92); }
+    }
   `]
 })
 export class UserAssistantComponent {
@@ -90,6 +141,8 @@ export class UserAssistantComponent {
   readonly availability = signal<Availability | null>(null);
   readonly activeScreen = signal<ActiveScreen | null>(null);
   readonly opened = signal(false);
+  /** True while the panel plays its exit animation after being closed. */
+  readonly closing = signal(false);
   readonly loading = signal(false);
   readonly error = signal('');
   readonly contextNotice = signal('');
@@ -115,16 +168,10 @@ export class UserAssistantComponent {
     if (!SCREEN_CAPABILITIES[screen.type].some(capability => capabilities?.[capability])) return false;
     return availability.resources?.[screen.type]?.includes(screen.id) ?? false;
   });
-  /** Save and submit shortcuts for the form on screen, published by that form. */
-  readonly formActions = computed(() => {
-    const screen = this.activeScreen();
-    const published = this.updates.formActions();
-    if (screen?.type !== 'form' || !published || published.formId !== screen.id
-        || published.action !== screen.action) return null;
-    const save = this.hasCapability('formSave');
-    const submit = this.hasCapability('formSubmit');
-    return save || submit ? { save, submit, available: published.available } : null;
-  });
+  /** True when the assistant can save or submit the form on display. */
+  private canRunFormAction(action: 'save' | 'submit'): boolean {
+    return this.hasCapability(action === 'save' ? 'formSave' : 'formSubmit');
+  }
   readonly attachments = signal<File[]>([]);
   readonly draggingFiles = signal(false);
   readonly maxAttachments = MAX_ATTACHMENTS;
@@ -134,6 +181,7 @@ export class UserAssistantComponent {
   readonly paperPlane = faPaperPlane;
   private navigationKey = '';
   private chatRequest: Subscription | null = null;
+  private closeTimer: ReturnType<typeof setTimeout> | null = null;
   private contextVersion = 0;
   private navigationVersion = 0;
 
@@ -159,6 +207,30 @@ export class UserAssistantComponent {
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(() => this.updateScreen());
     this.updateScreen();
+    this.destroyRef.onDestroy(() => this.cancelClose());
+  }
+
+  open(): void {
+    this.cancelClose();
+    this.closing.set(false);
+    this.opened.set(true);
+  }
+
+  close(): void {
+    if (!this.opened()) return;
+    this.cancelClose();
+    this.opened.set(false);
+    this.closing.set(true);
+    this.closeTimer = setTimeout(() => {
+      this.closeTimer = null;
+      this.closing.set(false);
+    }, 260);
+  }
+
+  private cancelClose(): void {
+    if (this.closeTimer === null) return;
+    clearTimeout(this.closeTimer);
+    this.closeTimer = null;
   }
 
   /** Clears everything that belongs to the screen the user was looking at. */
@@ -343,12 +415,11 @@ export class UserAssistantComponent {
       );
       return;
     }
-    if (screen?.type === 'form' && this.hasCapability('formFill')
-        && (screen.action === 'add' || screen.action === 'edit')) {
+    if (screen?.type === 'form' && this.canUseFormIntent(screen.action)) {
       if (this.promptTooLong()) return;
       const entryId = this.currentEntryId(screen.id, screen.action);
       if (entryId === undefined) return;
-      this.post<{ intent: 'fill' | 'chat' }>(
+      this.post<{ intent: FormIntent }>(
         `form/${screen.id}/intent`,
         { prompt, action: screen.action, entryId },
         result => {
@@ -356,6 +427,8 @@ export class UserAssistantComponent {
             this.error.set(MESSAGE_CHANGED);
           } else if (result.intent === 'fill') {
             this.prepareForm();
+          } else if (result.intent === 'save' || result.intent === 'submit') {
+            this.runFormAction(result.intent);
           } else if (result.intent === 'chat') {
             this.sendChat();
           } else {
@@ -367,6 +440,12 @@ export class UserAssistantComponent {
       return;
     }
     this.sendChat();
+  }
+
+  /** The intent call is only worth making when a form capability can act on its result. */
+  private canUseFormIntent(action: string | null): boolean {
+    if (action !== 'add' && action !== 'edit') return false;
+    return this.hasCapability('formFill') || this.canRunFormAction('save') || this.canRunFormAction('submit');
   }
 
   private sendChat(): void {
@@ -505,25 +584,24 @@ export class UserAssistantComponent {
     );
   }
 
-  saveForm(): void {
-    this.runFormAction('save');
-  }
-
-  submitForm(): void {
-    this.runFormAction('submit');
-  }
-
   private runFormAction(action: 'save' | 'submit'): void {
     const screen = this.activeScreen();
     const published = this.updates.formActions();
     if (screen?.type !== 'form' || !published || published.formId !== screen.id
-        || published.action !== screen.action) return;
-    if (!published.available) {
-      this.error.set('The form is still loading or you do not have access to it.');
+        || published.action !== screen.action) {
+      this.error.set('The form is not ready for that action.');
       return;
     }
     this.error.set('');
-    published[action]();
+    const blocked = published[action]();
+    if (blocked) {
+      this.error.set(blocked);
+      return;
+    }
+    this.reviewReady();
+    this.messages.update(messages => [...messages, assistantMessage(
+      action === 'save' ? 'Saving the form with its own Save action.'
+        : 'Submitting the form with its own Submit action.')]);
   }
 
   prepareLookup(importing: boolean): void {

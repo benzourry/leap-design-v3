@@ -201,9 +201,8 @@ export class FormComponent implements OnInit, OnDestroy, ComponentCanDeactivate 
       this.assistantUpdates.formActions.set({
         formId: Number(this.formId()),
         action: this.action(),
-        available: !this.loading() && !this.invalidFacet() && !this.formInactive() && this.isAuthorized(),
-        save: () => this.save(),
-        submit: () => this.submit(false),
+        save: () => this.runForAssistant('save'),
+        submit: () => this.runForAssistant('submit'),
       });
     });
     this.destroyRef.onDestroy(() => {
@@ -1433,6 +1432,26 @@ export class FormComponent implements OnInit, OnDestroy, ComponentCanDeactivate 
       }
     });
   }
+
+  /** Runs the form's own save or submit for the assistant, returning why it was blocked. */
+  runForAssistant = (action: 'save' | 'submit'): string | null => {
+    if (this.loading() || this.invalidFacet() || this.formInactive() || !this.isAuthorized()) {
+      return 'The form is still loading or you do not have access to it.';
+    }
+    if (this.saving() || this.submitting()) {
+      return 'The form is already being saved.';
+    }
+    const invalid = !!this.entryForm()?.invalid;
+    if (action === 'submit' && invalid) {
+      return 'Fix the highlighted fields before submitting the form.';
+    }
+    if (action === 'save' && this.form()?.validateSave && invalid) {
+      return 'Fix the highlighted fields before saving the form.';
+    }
+    if (action === 'submit') this.submit(false);
+    else this.save();
+    return null;
+  };
 
   _save = (form) => {
     let userKey = this.user().email;

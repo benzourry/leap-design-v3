@@ -827,36 +827,7 @@ describe('UserAssistantComponent', () => {
     unregister();
   });
 
-  it('offers form save and submit only when both the capability and the form allow it', () => {
-    route.snapshot.firstChild = { paramMap: convertToParamMap({ formId: '19', action: 'add' }) };
-    router.url = '/run/5/form/19/add';
-    const fixture = TestBed.createComponent(UserAssistantComponent);
-    fixture.componentRef.setInput('appId', 5);
-    fixture.detectChanges();
-    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
-      enabled: true, name: 'Helper', capabilities: { formFill: true },
-    });
-    const updates = TestBed.inject(UserAssistantUpdatesService);
-    const save = jasmine.createSpy('save');
-    const submit = jasmine.createSpy('submit');
-    updates.formActions.set({ formId: 19, action: 'add', available: true, save, submit });
-    const component = fixture.componentInstance;
-    component.opened.set(true);
-    fixture.detectChanges();
-    const labels = () => Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button'))
-      .map(button => button.textContent.trim());
-    expect(labels()).not.toContain('Save form');
-    expect(labels()).not.toContain('Submit form');
-
-    http.expectNone(`${baseApi}/app/5/user-assistant/runtime/chat`);
-    updates.formActions.set({ formId: 19, action: 'add', available: false, save, submit });
-    fixture.detectChanges();
-    expect(labels()).not.toContain('Save form');
-    expect(save).not.toHaveBeenCalled();
-    updates.formActions.set(null);
-  });
-
-  it('runs the open form save and submit callbacks when the capabilities are enabled', () => {
+  it('acts on save and submit requests through the open form instead of its own buttons', () => {
     route.snapshot.firstChild = { paramMap: convertToParamMap({ formId: '19', action: 'add' }) };
     router.url = '/run/5/form/19/add';
     const fixture = TestBed.createComponent(UserAssistantComponent);
@@ -865,29 +836,56 @@ describe('UserAssistantComponent', () => {
     http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
       enabled: true, name: 'Helper', capabilities: { formSave: true, formSubmit: true },
     });
-    const save = jasmine.createSpy('save');
-    const submit = jasmine.createSpy('submit');
+    const save = jasmine.createSpy('save').and.returnValue(null);
+    const submit = jasmine.createSpy('submit').and.returnValue(null);
     const updates = TestBed.inject(UserAssistantUpdatesService);
-    updates.formActions.set({ formId: 19, action: 'add', available: true, save, submit });
-    fixture.componentInstance.opened.set(true);
-    fixture.detectChanges();
-
     const component = fixture.componentInstance;
-    component.saveForm();
-    expect(save).toHaveBeenCalledTimes(1);
-    component.submitForm();
-    expect(submit).toHaveBeenCalledTimes(1);
+    component.opened.set(true);
 
-    updates.formActions.set({ formId: 19, action: 'add', available: false, save, submit });
-    component.saveForm();
-    component.submitForm();
-    expect(save).toHaveBeenCalledTimes(1);
-    expect(submit).toHaveBeenCalledTimes(1);
-    expect(component.error()).toContain('still loading');
+    component.prompt.setValue('Submit the form');
+    component.send();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/form/19/intent`).flush({ intent: 'submit' });
+    expect(submit).not.toHaveBeenCalled();
+    expect(component.error()).toContain('not ready');
 
-    updates.formActions.set({ formId: 19, action: 'edit', available: true, save, submit });
-    component.saveForm();
+    updates.formActions.set({ formId: 19, action: 'add', save, submit });
+    component.prompt.setValue('Save the form');
+    component.send();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/form/19/intent`).flush({ intent: 'save' });
     expect(save).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
+    expect(component.error()).toBe('');
+    expect(component.messages().at(-1)?.content).toBe('Saving the form with its own Save action.');
+    expect(component.prompt.value).toBe('');
+
+    submit.and.returnValue('Fix the highlighted fields before submitting the form.');
+    component.prompt.setValue('Submit the form');
+    component.send();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/form/19/intent`).flush({ intent: 'submit' });
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(component.error()).toBe('Fix the highlighted fields before submitting the form.');
+    updates.formActions.set(null);
+  });
+
+  it('keeps save and submit prompts on the chat path when the form capabilities are disabled', () => {
+    route.snapshot.firstChild = { paramMap: convertToParamMap({ formId: '19', action: 'add' }) };
+    router.url = '/run/5/form/19/add';
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true, name: 'Helper', capabilities: { formSummarize: true },
+    });
+    const updates = TestBed.inject(UserAssistantUpdatesService);
+    const actions = { formId: 19, action: 'add', save: () => null, submit: () => null };
+    updates.formActions.set(actions);
+    viewport.innerHTML = '<div id="form-19">New entry</div>';
+    const component = fixture.componentInstance;
+    component.opened.set(true);
+    component.prompt.setValue('Submit the form');
+    component.send();
+    http.expectNone(`${baseApi}/app/5/user-assistant/runtime/form/19/intent`);
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/chat`).flush({ answer: 'Please submit it.' });
     updates.formActions.set(null);
   });
 });

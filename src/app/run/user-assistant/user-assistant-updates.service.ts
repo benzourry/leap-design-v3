@@ -19,9 +19,10 @@ export interface AssistantFormContext {
 export interface AssistantFormActions {
   formId: number;
   action: string;
-  available: boolean;
-  save: () => void;
-  submit: () => void;
+  /** Runs the form's own save; returns a message when the action was blocked. */
+  save: () => string | null;
+  /** Runs the form's own submit; returns a message when the action was blocked. */
+  submit: () => string | null;
 }
 
 export function visibleViewEntry(root: HTMLElement): { text: string; hasEmbeddedResources: boolean } {

@@ -1,9 +1,23 @@
-@if (opened()) {
-    <aside class="assistant-panel d-flex flex-column bg-body text-body border rounded shadow print-hide"
-      role="region" [attr.aria-label]="availability()?.name">
+<ng-template #assistantIcon>
+  <svg class="assistant-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path>
+    <path d="M20 3v4"></path>
+    <path d="M22 5h-4"></path>
+  </svg>
+</ng-template>
+
+@if (opened() || closing()) {
+    <aside id="user-assistant-panel"
+      class="assistant-panel position-fixed bottom-0 end-0 m-3 overflow-hidden d-flex flex-column bg-body text-body border rounded-4 shadow-lg print-hide"
+      [class.is-closing]="closing()" role="region" [attr.aria-label]="availability()?.name">
       <header class="d-flex align-items-center justify-content-between border-bottom p-3">
-        <strong>{{ availability()?.name }}</strong>
-        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="opened.set(false)" aria-label="Close assistant">Close</button>
+        <strong class="d-inline-flex align-items-center gap-2">
+          <ng-container [ngTemplateOutlet]="assistantIcon"></ng-container>
+          {{ availability()?.name }}
+        </strong>
+        <button type="button" class="btn-close" (click)="close()"
+          aria-label="Close assistant" title="Close assistant"></button>
       </header>
       <div class="flex-grow-1 overflow-auto p-3" role="log" aria-live="polite">
         @if (availability()?.greeting) {
@@ -22,7 +36,7 @@
         }
         @for (message of messages(); track $index) {
           @if (message.role === 'assistant') {
-            <div class="assistant-message assistant-markdown rounded p-2 mb-2 bg-body-tertiary"
+            <div class="assistant-message assistant-markdown text-wrap overflow-x-auto rounded p-2 mb-2 bg-body-tertiary"
               [innerHTML]="message.html"></div>
           } @else {
             <div class="assistant-message rounded p-2 mb-2 bg-primary-subtle">{{ message.content }}</div>
@@ -84,29 +98,10 @@
         }
       </div>
       <footer class="border-top flex-shrink-0">
-        @if (formActions(); as actions) {
-          <div class="d-flex flex-wrap align-items-center gap-2 px-3 pt-3">
-            @if (actions.save) {
-              <button type="button" class="btn btn-outline-primary btn-sm"
-                [disabled]="loading() || !actions.available" (click)="saveForm()">
-                Save form
-              </button>
-            }
-            @if (actions.submit) {
-              <button type="button" class="btn btn-primary btn-sm"
-                [disabled]="loading() || !actions.available" (click)="submitForm()">
-                Submit form
-              </button>
-            }
-            @if (!actions.available) {
-              <span class="small text-body-secondary">Available when the form has finished loading.</span>
-            }
-          </div>
-        }
-        <div class="assistant-prompt" [class.is-dragging-files]="draggingFiles()"
+        <div class="assistant-prompt m-3 border rounded-3 bg-body shadow-sm" [class.is-dragging-files]="draggingFiles()"
           (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDrop($event)">
           <label class="visually-hidden" for="user-assistant-prompt">Message</label>
-          <textarea id="user-assistant-prompt" class="assistant-textarea form-control" rows="4"
+          <textarea id="user-assistant-prompt" class="assistant-textarea form-control border-0 bg-transparent shadow-none" rows="4"
             maxlength="16000" [formControl]="prompt" [readOnly]="loading()"
             (keydown)="onKeydown($event)" (paste)="onPaste($event)"
             placeholder="Ask a question or describe data"></textarea>
@@ -116,7 +111,8 @@
           @if (attachments().length) {
             <div class="d-flex flex-wrap gap-2 px-3 pb-2" role="list" aria-label="Attached files">
               @for (file of attachments(); track $index) {
-                <span class="assistant-file-chip" role="listitem" [title]="file.name">
+                <span class="assistant-file-chip rounded-pill d-inline-flex align-items-center gap-1 border bg-body-tertiary py-1 px-2"
+                  role="listitem" [title]="file.name">
                   <fa-icon [icon]="paperclip" [fixedWidth]="true"></fa-icon>
                   <span class="text-truncate">{{ file.name }}</span>
                   <button type="button" class="btn-close btn-close-sm" [disabled]="loading()"
@@ -125,19 +121,20 @@
               }
             </div>
           }
-          <div class="assistant-prompt-actions gap-2">
-            <button type="button" class="assistant-icon-button"
+          <div class="assistant-prompt-actions d-flex align-items-center justify-content-between gap-2 border-top px-2 pt-2 pb-1">
+            <button type="button" class="assistant-icon-button d-inline-flex align-items-center justify-content-center rounded-circle border-0"
               [disabled]="loading() || attachments().length >= maxAttachments"
               aria-label="Attach files" [title]="'Attach ' + attachmentTypes + ' (4 MB each, 8 MB total)'"
               (click)="filePicker.click()">
               <fa-icon [icon]="paperclip" [fixedWidth]="true"></fa-icon>
             </button>
-            <button type="button" class="assistant-send-button" [disabled]="!canSend()" (click)="send()">
+            <button type="button" class="assistant-send-button btn btn-primary btn-sm rounded-pill d-inline-flex align-items-center gap-2 fw-semibold"
+              [disabled]="!canSend()" (click)="send()">
               <fa-icon [icon]="paperPlane" [fixedWidth]="true"></fa-icon>
               Send
             </button>
           </div>
-          <div class="assistant-prompt-hint">
+          <div class="assistant-prompt-hint d-flex justify-content-between gap-2 px-3 pb-2 text-body-secondary">
             <span>Drop or paste files</span>
             <span>Ctrl+Enter</span>
           </div>
@@ -145,6 +142,13 @@
       </footer>
     </aside>
 } @else if (screenEnabled()) {
-  <button type="button" class="assistant-launcher btn btn-primary rounded-pill shadow print-hide"
-    (click)="opened.set(true)">{{ availability()?.name }}</button>
+  <button type="button" class="assistant-launcher position-fixed d-inline-flex align-items-center text-white fw-semibold lh-1 user-select-none print-hide"
+    (click)="open()" aria-label="Open assistant" aria-expanded="false" aria-controls="user-assistant-panel">
+    <span class="assistant-edge-grip rounded-pill" aria-hidden="true"></span>
+    <span class="assistant-icon-wrap position-relative d-inline-flex align-items-center justify-content-center flex-shrink-0 rounded-circle bg-white bg-opacity-25" aria-hidden="true">
+      <ng-container [ngTemplateOutlet]="assistantIcon"></ng-container>
+      <span class="assistant-status-dot position-absolute rounded-circle"></span>
+    </span>
+    <span class="assistant-label">{{ availability()?.name }}</span>
+  </button>
 }

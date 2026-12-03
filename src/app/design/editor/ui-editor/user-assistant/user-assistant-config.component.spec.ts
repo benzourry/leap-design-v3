@@ -66,4 +66,19 @@ describe('UserAssistantConfigComponent', () => {
     expect(fixture.nativeElement.querySelector('form')).not.toBeNull();
     expect(component.error()).toBe('Save failed');
   });
+
+  it('keeps the runtime assistant notice collapsed until the About panel is opened', () => {
+    const fixture = TestBed.createComponent(UserAssistantConfigComponent);
+    http.expectOne(`${baseApi}/app/5/user-assistant`).flush({ settings: null, apiKeyConfigured: false });
+    fixture.detectChanges();
+    const toggle = fixture.nativeElement.querySelector('.assistant-about__header') as HTMLButtonElement;
+    const body = fixture.nativeElement.querySelector('#assistant-about-body') as HTMLElement;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(body.hidden).toBeTrue();
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(body.hidden).toBeFalse();
+    expect(body.textContent).toContain('Full dataset lists are not fetched.');
+  });
 });
