@@ -1,8 +1,4 @@
-@if (screenEnabled()) {
-  @if (!opened()) {
-    <button type="button" class="assistant-launcher btn btn-primary rounded-pill shadow print-hide"
-      (click)="opened.set(true)">{{ availability()?.name }}</button>
-  } @else {
+@if (opened()) {
     <aside class="assistant-panel d-flex flex-column bg-body text-body border rounded shadow print-hide"
       role="region" [attr.aria-label]="availability()?.name">
       <header class="d-flex align-items-center justify-content-between border-bottom p-3">
@@ -148,5 +144,7 @@
         </div>
       </footer>
     </aside>
-  }
+} @else if (screenEnabled()) {
+  <button type="button" class="assistant-launcher btn btn-primary rounded-pill shadow print-hide"
+    (click)="opened.set(true)">{{ availability()?.name }}</button>
 }

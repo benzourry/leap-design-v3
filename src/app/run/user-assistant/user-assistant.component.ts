@@ -110,12 +110,10 @@ export class UserAssistantComponent {
     const availability = this.availability();
     const screen = this.activeScreen();
     if (!availability?.enabled || !screen) return false;
+    // Mirrors the server check, so the launcher never shows where a request would be denied.
     const capabilities = availability.capabilities;
-    // Payloads without scopes predate per-screen enablement; keep the launcher and let the API decide.
-    if (!capabilities) return true;
-    if (!SCREEN_CAPABILITIES[screen.type].some(capability => capabilities[capability])) return false;
-    const resources = availability.resources?.[screen.type];
-    return !resources || resources.includes(screen.id);
+    if (!SCREEN_CAPABILITIES[screen.type].some(capability => capabilities?.[capability])) return false;
+    return availability.resources?.[screen.type]?.includes(screen.id) ?? false;
   });
   /** Save and submit shortcuts for the form on screen, published by that form. */
   readonly formActions = computed(() => {
@@ -193,6 +191,7 @@ export class UserAssistantComponent {
       this.navigationKey = this.router.url;
       this.resetSession();
     }
+    if (!this.screenEnabled()) this.opened.set(false);
   }
 
   onFilesSelected(event: Event): void {

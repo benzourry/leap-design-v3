@@ -55,7 +55,8 @@ describe('UserAssistantComponent', () => {
     fixture.componentRef.setInput('appId', 5);
     fixture.detectChanges();
     http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
-      enabled: true, name: 'Helper', capabilities: { datasetList: true }, resources: { dataset: [12], lookup: [23] },
+      enabled: true, name: 'Helper', capabilities: { datasetList: true, lookupSave: true },
+      resources: { dataset: [12], lookup: [23] },
     });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.assistant-launcher')?.textContent).toContain('Helper');
@@ -64,11 +65,28 @@ describe('UserAssistantComponent', () => {
     router.url = '/run/5/lookup/23';
     events.next(new NavigationEnd(1, router.url, router.url));
     fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.assistant-launcher')?.textContent).toContain('Helper');
+
+    route.snapshot.firstChild = { paramMap: convertToParamMap({ lookupId: '24' }) };
+    router.url = '/run/5/lookup/24';
+    events.next(new NavigationEnd(2, router.url, router.url));
+    fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.assistant-launcher')).toBeNull();
 
     route.snapshot.firstChild = { paramMap: convertToParamMap({ datasetId: '13' }) };
     router.url = '/run/5/dataset/13';
-    events.next(new NavigationEnd(2, router.url, router.url));
+    events.next(new NavigationEnd(3, router.url, router.url));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.assistant-launcher')).toBeNull();
+  });
+
+  it('hides the launcher while the availability payload carries no resource scopes', () => {
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true, name: 'Helper', capabilities: { datasetList: true },
+    });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.assistant-launcher')).toBeNull();
   });
