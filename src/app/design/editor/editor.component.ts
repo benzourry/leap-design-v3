@@ -3,7 +3,7 @@
 // This file is part of LEAP.
 // ... (Standard License Header)
 
-import { ChangeDetectionStrategy, Component, ElementRef, OnInit, computed, inject, signal, viewChild, DestroyRef, HostListener } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnInit, TemplateRef, computed, inject, signal, viewChild, DestroyRef, HostListener } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgbModal, NgbDateAdapter, NgbTypeahead, NgbHighlight } from '@ng-bootstrap/ng-bootstrap';
 import { UserService } from '../../_shared/service/user.service';
@@ -15,11 +15,11 @@ import { UtilityService } from '../../_shared/service/utility.service';
 import { AppEditComponent } from '../../_shared/modal/app-edit/app-edit.component';
 import { ToastService } from '../../_shared/service/toast-service';
 import { Title } from '@angular/platform-browser';
-import { baseApi, domainBase } from '../../_shared/constant.service';
+import { base, baseApi, domainBase } from '../../_shared/constant.service';
 import { debounceTime, distinctUntilChanged, filter, map, Observable, OperatorFunction, switchMap, tap, of } from 'rxjs';
 import Fuse from 'fuse.js';
 import { LoadingService } from '../../_shared/service/loading.service';
-import { FormsModule } from '@angular/forms';
+import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ThemeToggleComponent } from '../../run/_component/theme-toggle.component';
 import { AssistantSidePanelComponent } from './assistant/assistant-side-panel.component';
@@ -55,7 +55,7 @@ const EDITOR_SIDEBARS: readonly EditorSidebar[] = ['ui', 'lookup', 'mailer', 'en
         './editor.component.scss'
     ],
     providers: [{ provide: NgbDateAdapter, useClass: NgbUnixTimestampAdapter }, EditorSearchService],
-    imports: [RouterLink, RouterLinkActive, FaIconComponent, FormsModule, NgbTypeahead,
+    imports: [RouterLink, RouterLinkActive, FaIconComponent, FormsModule, ReactiveFormsModule, NgbTypeahead,
         NgbHighlight, RouterOutlet, AppEditComponent, ThemeToggleComponent, AssistantSidePanelComponent, CdkDropListGroup,
         SplitPaneComponent, UiSidebarComponent, LookupSidebarComponent, MailerSidebarComponent, EndpointSidebarComponent,
         GroupSidebarComponent, BucketSidebarComponent, LambdaSidebarComponent, CognaSidebarComponent,
@@ -64,6 +64,7 @@ const EDITOR_SIDEBARS: readonly EditorSidebar[] = ['ui', 'lookup', 'mailer', 'en
 export class EditorComponent implements OnInit {
 
     baseApi = baseApi;
+    base = base;
     appId: number;
 
     // Upgraded to Signals for flawless OnPush UI updates
@@ -75,6 +76,8 @@ export class EditorComponent implements OnInit {
     editAppData = signal<any>(null);
     readonly selectedSidebar = signal<EditorSidebar | null>(null);
     readonly activeWorkspace = signal<unknown>(null);
+    readonly runAsEmails = signal<string[]>([]);
+    readonly runAsEmail = new FormControl('', { nonNullable: true });
 
     readonly assistantStatus = inject(AssistantStatusService);
     readonly assistantPanel = inject(AssistantSidePanelService);
@@ -251,29 +254,67 @@ export class EditorComponent implements OnInit {
             });
     }
 
-    runApp() {
-        let runas = this.user().email;
+    runApp(content: TemplateRef<unknown>) {
+        const appId = this.appId;
+        const legacyEmail = localStorage.getItem(`debugEmail-${appId}`);
         const debugAppId = localStorage.getItem('debugAppId');
-        if (debugAppId === String(this.appId)) {
-            runas = localStorage.getItem(`debugEmail-${this.appId}`) || runas;
-        }
+        this.runAsEmail.setValue(debugAppId === String(appId) && legacyEmail ? legacyEmail : this.user().email);
+        const emails = this.readRunAsEmails(appId);
+        this.runAsEmails.set(emails);
 
-        runas = prompt("Run preview as (email): ", runas);
+        history.pushState(null, null, window.location.href);
+        this.modalService.open(content, { ariaLabelledBy: 'run-as-title' }).result.then((selected: string) => {
+            const runas = selected.trim();
+            if (!runas) return;
 
-        if (runas) {
-
-            localStorage.setItem('debugAppId', String(this.appId));
-
-            this.userService.getUserDebug(runas, this.appId)
+            localStorage.setItem('debugAppId', String(appId));
+            this.userService.getUserDebug(runas, appId)
                 .pipe(takeUntilDestroyed(this.destroyRef))
                 .subscribe({
                     next: () => {
-                        this.router.navigate(['run', this.app().id]);
+                        const history = [runas, ...emails.filter(email => email.toLowerCase() !== runas.toLowerCase())];
+                        localStorage.setItem(`debugEmailHistory-${appId}`, JSON.stringify(history));
+                        this.router.navigate(['run', appId]);
                     }, 
                     error: () => {
                         alert("User " + runas + " not found in this app");
                     }
                 });
+        }, () => {});
+    }
+
+    private readRunAsEmails(appId: number): string[] {
+        const stored = localStorage.getItem(`debugEmailHistory-${appId}`);
+        if (stored === null) {
+            const legacyEmail = localStorage.getItem(`debugEmail-${appId}`);
+            const emails = legacyEmail?.trim() ? [legacyEmail] : [];
+            localStorage.setItem(`debugEmailHistory-${appId}`, JSON.stringify(emails));
+            return emails;
+        }
+        try {
+            const parsed: unknown = JSON.parse(stored);
+            if (Array.isArray(parsed) && parsed.every(email => typeof email === 'string')) {
+                return parsed.filter(email => email.trim().length > 0);
+            }
+        } catch (error) {
+            console.warn('Unable to read Run As email history', error);
+            return [];
+        }
+        console.warn('Invalid Run As email history');
+        return [];
+    }
+
+    runAsPhotoUrl(email: string): string {
+        return `${this.base}/user/${encodeURIComponent(String(this.appId))}/photo/${encodeURIComponent(email)}`;
+    }
+
+    handleAvatarError(event: Event) {
+        const image = event.target as HTMLImageElement;
+        if (image.dataset['fallback']) {
+            image.hidden = true;
+        } else {
+            image.dataset['fallback'] = 'true';
+            image.src = 'assets/img/avatar-big.png';
         }
     }
 

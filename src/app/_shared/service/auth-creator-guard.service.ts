@@ -97,7 +97,7 @@ export class CreatorGuardService {
       localStorage.setItem('error', split[0]);
       if (split.length > 1) {
         localStorage.setItem('nextUrl',
-          `${OAUTH.AUTH_URI}/${split[1]}?appId=-1&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`);
+          `${OAUTH.AUTH_URI}/${split[1]}?appId=-1&client_context=designer&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`);
       }
       window.location.href = '/assets/error.html';
       return of(false);

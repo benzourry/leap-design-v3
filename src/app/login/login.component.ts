@@ -61,7 +61,7 @@ export class LoginComponent implements OnInit {
   login(server) {
     window.localStorage.setItem('server', server);
     window.localStorage.setItem('redirect', this.redirect);
-    location.href = `${OAUTH.AUTH_URI}/${server}?appId=-1&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`;
+    location.href = `${OAUTH.AUTH_URI}/${server}?appId=-1&client_context=designer&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`;
   }
 
   register = false;

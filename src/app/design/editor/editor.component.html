@@ -51,7 +51,7 @@
           <button type="button" class="btn btn-round btn-outline-secondary border-0 ms-1" (click)="editApp(appEditTpl, app())" title="App settings" aria-label="App settings">
             <fa-icon [icon]="['fas','cog']" [fixedWidth]="true"></fa-icon>
           </button>
-          <button type="button" class="btn btn-round btn-success ms-1 px-2" (click)="runApp()">
+          <button type="button" class="btn btn-round btn-success ms-1 px-2" (click)="runApp(runAsTpl)">
             <fa-icon [icon]="['fas','play']" [fixedWidth]="true"></fa-icon>
             Run
           </button>
@@ -187,6 +187,43 @@
 }
 
 </div>
+
+<ng-template #runAsTpl let-modal>
+  <div class="modal-header">
+    <h2 class="modal-title fs-5" id="run-as-title">Run App as</h2>
+    <button type="button" class="btn-close" aria-label="Close" (click)="modal.dismiss()"></button>
+  </div>
+  <form (ngSubmit)="modal.close(runAsEmail.value)">
+    <div class="modal-body">
+      @if (runAsEmails().length) {
+        <p class="text-secondary mb-2">Previously used</p>
+        <div class="list-group mb-3">
+          @for (email of runAsEmails(); track $index) {
+            <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2"
+              (click)="modal.close(email)">
+              <img [src]="runAsPhotoUrl(email)" alt="" width="32" height="32"
+                class="rounded-circle" (error)="handleAvatarError($event)">
+              <span class="text-break">{{email}}</span>
+            </button>
+          }
+        </div>
+      }
+      <label for="run-as-email" class="form-label">Email</label>
+      <input id="run-as-email" type="email" class="form-control" [formControl]="runAsEmail" required>
+    </div>
+
+    <div class="modal-footer justify-content-between">
+      <button type="button" class="btn btn-round" (click)="modal.dismiss()">Cancel</button>
+      <button type="submit" class="btn btn-round btn-success pe-2" [disabled]="!runAsEmail.value.trim()">
+        <fa-icon [icon]="['fas', 'play']" class="me-2"></fa-icon>
+        Run
+      </button>
+    </div>
+
+  </form>
+
+
+</ng-template>
 
 <ng-template #appEditTpl let-d="dismiss" let-c="close">
   @defer(prefetch on idle){

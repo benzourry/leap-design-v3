@@ -44,6 +44,7 @@ describe('UserService cookie sessions', () => {
 
     const request = httpTestingController.expectOne(`${base}/auth/session`);
     expect(request.request.method).toBe('POST');
+    expect(request.request.headers.get('X-Client-Context')).toBe('designer');
     expect(request.request.body).toEqual({ accessToken: 'legacy-token' });
     expect(request.request.headers.has('X-Impersonate-User')).toBeFalse();
     expect(localStorage.getItem('auth')).not.toBeNull();
@@ -63,11 +64,50 @@ describe('UserService cookie sessions', () => {
     const request = httpTestingController.expectOne(`${base}/auth/session`);
     expect(request.request.method).toBe('GET');
     expect(request.request.withCredentials).toBeTrue();
+    expect(request.request.headers.get('X-Client-Context')).toBe('designer');
     request.flush({ accessToken: 'cookie-token' });
 
     expect(result).toEqual([true]);
     expect(userService.getToken()).toBe('cookie-token');
     expect(localStorage.getItem('auth')).toBeNull();
+  });
+
+  it('does not send the designer context to an unrelated origin', () => {
+    TestBed.inject(HttpClient).get(`https://untrusted.example/?url=${base}`).subscribe();
+    const request = httpTestingController.expectOne(`https://untrusted.example/?url=${base}`);
+    expect(request.request.headers.has('X-Client-Context')).toBeFalse();
+    expect(request.request.withCredentials).toBeFalse();
+    request.flush({});
+  });
+
+  it('sends the active token on logout and retains the session if revocation fails', () => {
+    const userService = TestBed.inject(UserService);
+    userService.setAuth({ accessToken: 'creator-token' });
+    spyOn(window, 'alert');
+    spyOn(console, 'error');
+
+    userService.logout();
+    const request = httpTestingController.expectOne(`${base}/oauth2/logout`);
+    expect(request.request.headers.get('Authorization')).toBe('Bearer creator-token');
+    expect(request.request.headers.get('X-Client-Context')).toBe('designer');
+    request.flush(null, { status: 503, statusText: 'Unavailable' });
+    expect(userService.getToken()).toBe('creator-token');
+    expect(window.alert).toHaveBeenCalled();
+  });
+
+  it('does not retry logout on a 401 and clears the session after success', () => {
+    const userService = TestBed.inject(UserService);
+    userService.setAuth({ accessToken: 'creator-token' });
+    spyOn(window, 'alert');
+    spyOn(console, 'error');
+    userService.logout();
+    httpTestingController.expectOne(`${base}/oauth2/logout`)
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
+    httpTestingController.expectNone(`${base}/oauth2/logout`);
+    expect(userService.getToken()).toBe('creator-token');
+    userService.logout();
+    httpTestingController.expectOne(`${base}/oauth2/logout`).flush(null);
+    expect(userService.isLoggedIn()).toBeFalse();
   });
 
   it('restores the creator separately from the Run As user after a refresh', () => {
@@ -91,6 +131,7 @@ describe('UserService cookie sessions', () => {
     const session = httpTestingController.expectOne(`${base}/auth/session`);
     expect(session.request.headers.has('X-Impersonate-User')).toBeFalse();
     expect(session.request.withCredentials).toBeTrue();
+    expect(session.request.headers.get('X-Client-Context')).toBe('designer');
     session.flush({ accessToken: 'creator-token' });
 
     const creator = httpTestingController.expectOne(OAUTH.USER_URI);
@@ -111,6 +152,7 @@ describe('UserService cookie sessions', () => {
     TestBed.inject(HttpClient).get(`${base}/api/example`).subscribe();
     const appRequest = httpTestingController.expectOne(`${base}/api/example`);
     expect(appRequest.request.headers.get('Authorization')).toBe('Bearer creator-token');
+    expect(appRequest.request.headers.get('X-Client-Context')).toBe('designer');
     expect(appRequest.request.headers.get('X-Impersonate-User')).toBe('preview@example.com');
     expect(appRequest.request.headers.get('X-Impersonate-App')).toBe('42');
     appRequest.flush({});

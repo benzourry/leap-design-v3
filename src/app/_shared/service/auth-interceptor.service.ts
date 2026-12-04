@@ -11,10 +11,14 @@ export class AuthenticationInterceptor implements HttpInterceptor {
   
   intercept(req: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
     
-    const isInternalApi = req.url.indexOf(base) > -1;
+    const apiUrl = new URL(base, window.location.origin);
+    const requestUrl = new URL(req.url, window.location.origin);
+    const apiPath = apiUrl.pathname.replace(/\/$/, '');
+    const isInternalApi = requestUrl.origin === apiUrl.origin
+      && (requestUrl.pathname === apiPath || requestUrl.pathname.startsWith(`${apiPath}/`));
     
     if (isInternalApi) {
-      const headersToSet: Record<string, string> = {};
+      const headersToSet: Record<string, string> = { 'X-Client-Context': 'designer' };
       const auth = this.userService.getAuth();
       const authHeader = auth?.accessToken
         ? `Bearer ${auth.accessToken}`
@@ -45,7 +49,8 @@ export class AuthenticationInterceptor implements HttpInterceptor {
         next: (event: HttpEvent<any>) => {}, 
         error: (err: any) => {
           if (err instanceof HttpErrorResponse && err.status === 401 && isInternalApi) {
-            const isSessionRequest = req.url.includes('/auth/session') || req.url.includes('/auth/login');
+            const isSessionRequest = req.url.includes('/auth/session') || req.url.includes('/auth/login')
+              || req.url.includes('/oauth2/logout');
             
             // Protect the creator: Only trigger global logout if we are NOT in the run environment
             const currentUrl = window.location.href;

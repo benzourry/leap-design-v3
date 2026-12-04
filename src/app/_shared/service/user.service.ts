@@ -197,7 +197,7 @@ export class UserService {
       switchMap((isLoggedIn) => {
         if (!isLoggedIn) {
           if (server) {
-            window.location.href = `${OAUTH.AUTH_URI}/${server}?redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`;
+            window.location.href = `${OAUTH.AUTH_URI}/${server}?appId=-1&client_context=designer&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`;
           } else {
             this.router.navigate(['/login']);
           }
@@ -208,7 +208,7 @@ export class UserService {
       tap({
         error: () => {
           if (server) {
-            window.location.href = `${OAUTH.AUTH_URI}/${server}?redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`;
+            window.location.href = `${OAUTH.AUTH_URI}/${server}?appId=-1&client_context=designer&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`;
           } else {
             this.router.navigate(['/login']);
           }
@@ -381,14 +381,18 @@ export class UserService {
   }
 
   public logout() {
-    this.clearStorage('auth,creator,user,d_user,server,pushDismissed');
-    this.user = of(null);
-
     this.http.post(`${base}/oauth2/logout`, {}, {
       withCredentials: true, context: creatorContext()
     }).subscribe({
-      next: () => this.router.navigate(['/login']),
-      error: () => this.router.navigate(['/login']) // Still navigate on error
+      next: () => {
+        this.clearStorage('auth,creator,user,d_user,server,pushDismissed');
+        this.user = of(null);
+        this.router.navigate(['/login']);
+      },
+      error: error => {
+        console.error('Unable to revoke the authentication session', error);
+        alert('Unable to sign out. Please check your connection and try again.');
+      }
     });
   }
 }
