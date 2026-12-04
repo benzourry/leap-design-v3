@@ -22,12 +22,12 @@
             <h5>Provider</h5>
             <div class="mb-3">
               <label for="assistant-provider" class="form-label">AI provider</label>
-              <select id="assistant-provider" class="form-select" [value]="provider()" (change)="setProvider($event)">
-                <option value="">Select a provider</option>
+              <select id="assistant-provider" class="form-select" (change)="setProvider($event)">
+                <option value="" [selected]="provider() === ''">Select a provider</option>
                 @for (item of providers; track item.url) {
-                  <option [value]="item.url">{{ item.name }}</option>
+                  <option [value]="item.url" [selected]="provider() === item.url">{{ item.name }}</option>
                 }
-                <option value="custom">Custom</option>
+                <option value="custom" [selected]="provider() === 'custom'">Custom</option>
               </select>
             </div>
             @if (provider() === 'custom') {

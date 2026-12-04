@@ -55,6 +55,31 @@ describe('UserAssistantConfigComponent', () => {
     expect(component.apiKeyConfigured()).toBeTrue();
   });
 
+  it('restores a saved preset provider after refresh despite URL formatting differences', () => {
+    const fixture = TestBed.createComponent(UserAssistantConfigComponent);
+    const component = fixture.componentInstance;
+    http.expectOne(`${baseApi}/app/5/user-assistant`).flush({
+      settings: {
+        enabled: true,
+        name: 'Assistant',
+        greeting: '',
+        instructions: '',
+        apiBaseUrl: 'https://api.openai.com/v1/chat/completions/',
+        model: 'gpt-4o',
+        capabilities: component.capabilities(),
+        resources: component.selectedResources(),
+        profileFields: ['name', 'email'],
+      },
+      apiKeyConfigured: true,
+    });
+    fixture.detectChanges();
+
+    const select = fixture.nativeElement.querySelector('#assistant-provider') as HTMLSelectElement;
+    expect(component.provider()).toBe('https://api.openai.com/v1');
+    expect(component.form.controls.apiBaseUrl.value).toBe('https://api.openai.com/v1');
+    expect(select.value).toBe('https://api.openai.com/v1');
+  });
+
   it('exposes a capability entry for every option and sends the full capability set', () => {
     const fixture = TestBed.createComponent(UserAssistantConfigComponent);
     const component = fixture.componentInstance;

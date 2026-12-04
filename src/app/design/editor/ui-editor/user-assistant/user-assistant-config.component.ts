@@ -181,12 +181,13 @@ export class UserAssistantConfigComponent {
         this.resources.set(resources);
         this.apiKeyConfigured.set(config.apiKeyConfigured);
         if (config.settings) {
-          this.form.patchValue({ ...config.settings, apiKey: '',
+          const savedProvider = this.findProvider(config.settings.apiBaseUrl);
+          const apiBaseUrl = savedProvider?.url ?? config.settings.apiBaseUrl;
+          this.form.patchValue({ ...config.settings, apiBaseUrl, apiKey: '',
             profileFields: (config.settings.profileFields ?? ['name', 'email']).join(', ') });
           this.capabilities.set(config.settings.capabilities);
           this.selectedResources.set(config.settings.resources);
-          this.provider.set(this.providers.some(item => item.url === config.settings?.apiBaseUrl)
-            ? config.settings.apiBaseUrl : 'custom');
+          this.provider.set(savedProvider?.url ?? 'custom');
         }
         this.loaded.set(true);
         this.loading.set(false);
@@ -241,6 +242,17 @@ export class UserAssistantConfigComponent {
         ])
       ) as Record<ResourceType, number[]>
     );
+  }
+
+  private findProvider(apiBaseUrl: string): { name: string; url: string } | undefined {
+    const normalizedUrl = this.normalizeProviderUrl(apiBaseUrl);
+    return this.providers.find(provider =>
+      this.normalizeProviderUrl(provider.url) === normalizedUrl
+    );
+  }
+
+  private normalizeProviderUrl(url: string): string {
+    return url.trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
   }
 
   loadModels(): void {
