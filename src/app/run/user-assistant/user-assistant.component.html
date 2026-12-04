@@ -31,7 +31,8 @@
           <p class="small text-body-secondary">Current screen: {{ screen.type }}</p>
         }
         @if (activeScreen()?.type === 'lookup' && !availability()?.capabilities?.['lookupSave']
-            && !availability()?.capabilities?.['lookupImport']) {
+            && !availability()?.capabilities?.['lookupImport'] && !availability()?.capabilities?.['lookupEdit']
+            && !availability()?.capabilities?.['lookupRemove']) {
           <p class="small text-body-secondary">Lookup actions are not enabled for this assistant.</p>
         }
         @for (message of messages(); track $index) {
@@ -60,6 +61,40 @@
             </div>
             <button type="button" class="btn btn-primary btn-sm me-2" [disabled]="loading()" (click)="saveLookup()">Save entries</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingLookup.set(null)">Discard</button>
+          </div>
+        }
+        @if (pendingLookupEdit(); as pending) {
+          <div class="border rounded p-2 mb-2">
+            <p class="small fw-semibold">Review the proposed change to lookup entry "{{ pending.entryName }}". Only the listed fields change:</p>
+            <div class="table-responsive">
+              <table class="table table-sm table-bordered small assistant-review-table">
+                <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+                <tbody>
+                  @for (row of lookupEditReviewRows(); track $index) {
+                    <tr><th scope="row">{{ row.field }}</th><td>{{ row.value }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm me-2" [disabled]="loading()" (click)="applyLookupEdit()">Update entry</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingLookupEdit.set(null)">Discard</button>
+          </div>
+        }
+        @if (pendingLookupRemoval(); as pending) {
+          <div class="border rounded p-2 mb-2">
+            <p class="small fw-semibold">Confirm removing this lookup entry. This cannot be undone:</p>
+            <div class="table-responsive">
+              <table class="table table-sm table-bordered small assistant-review-table">
+                <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+                <tbody>
+                  @for (row of lookupRemovalRows(); track $index) {
+                    <tr><th scope="row">{{ row.field }}</th><td>{{ row.value }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm me-2" [disabled]="loading()" (click)="applyLookupRemoval()">Remove entry</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingLookupRemoval.set(null)">Discard</button>
           </div>
         }
         @if (pendingForm(); as pending) {

@@ -25,6 +25,17 @@ export interface AssistantFormActions {
   submit: () => string | null;
 }
 
+export interface AssistantLookupEntry {
+  id: number;
+  name: string | null;
+  code: string | null;
+  extra: string | null;
+}
+export interface AssistantLookupContext {
+  lookupId: number;
+  entries: AssistantLookupEntry[];
+}
+
 export function visibleViewEntry(root: HTMLElement): { text: string; hasEmbeddedResources: boolean } {
   const embeddedSelector = 'app-form, app-view, form-view, app-list, app-screen, app-dashboard, app-lookup';
   let hasEmbeddedResources = false;
@@ -151,6 +162,21 @@ export class UserAssistantUpdatesService {
   private readonly formHandlers = new Set<(update: AssistantFormUpdate) => boolean>();
   private readonly formContextHandlers = new Set<(formId: number, action: string) => AssistantFormContext | null>();
   private readonly chartHandlers = new Set<(root: HTMLElement) => AssistantChartData | null>();
+  private readonly lookupContextHandlers = new Set<(lookupId: number) => AssistantLookupContext | null>();
+
+  registerLookupContext(handler: (lookupId: number) => AssistantLookupContext | null): () => void {
+    this.lookupContextHandlers.add(handler);
+    return () => this.lookupContextHandlers.delete(handler);
+  }
+
+  /** Entries the user can currently see, so the assistant only edits or removes real rows. */
+  lookupContext(lookupId: number): AssistantLookupContext | null {
+    for (const handler of this.lookupContextHandlers) {
+      const context = handler(lookupId);
+      if (context?.lookupId === lookupId) return context;
+    }
+    return null;
+  }
 
   registerFormContext(handler: (formId: number, action: string) => AssistantFormContext | null): () => void {
     this.formContextHandlers.add(handler);

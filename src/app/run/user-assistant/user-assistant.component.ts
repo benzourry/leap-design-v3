@@ -10,7 +10,7 @@ import { filter, Subscription } from 'rxjs';
 import { baseApi } from '../../_shared/constant.service';
 import { ASSISTANT_ATTACHMENT_ACCEPT, ASSISTANT_ATTACHMENT_TYPES, assistantAttachmentType } from '../../_shared/assistant-attachment';
 import { atobUTF, compileTpl } from '../../_shared/utils';
-import { AssistantFormUpdate, UserAssistantUpdatesService, visibleFormValues, visibleViewEntry } from './user-assistant-updates.service';
+import { AssistantFormUpdate, AssistantLookupEntry, UserAssistantUpdatesService, visibleFormValues, visibleViewEntry } from './user-assistant-updates.service';
 
 type ResourceType = 'form' | 'dataset' | 'dashboard' | 'screen' | 'lookup';
 interface ActiveScreen { type: ResourceType; id: number; action: string | null }
@@ -22,9 +22,17 @@ interface Availability {
   profileFields?: string[];
 }
 interface LookupEntries { importing: boolean; entries: unknown[] }
+export interface LookupChange {
+  entryId: number; name: string | null; code: string | null; extra: string | null;
+  data: Record<string, unknown> | null;
+}
+export interface LookupRemoval { entryId: number; name: string | null; code: string | null }
+interface PendingLookupChange extends LookupChange { entryName: string }
+interface PendingLookupRemoval extends LookupRemoval { entryName: string }
 interface DatasetEntries { importing: boolean; formId: number; entries: Record<string, unknown>[] }
 interface Attachment { name: string; mimeType: string; dataBase64: string }
 type FormIntent = 'fill' | 'save' | 'submit' | 'chat';
+type LookupIntent = 'save' | 'import' | 'edit' | 'remove';
 
 const MAX_ATTACHMENTS = 4;
 const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
@@ -36,7 +44,7 @@ const SCREEN_CAPABILITIES: Record<ResourceType, string[]> = {
   dataset: ['datasetList', 'datasetAdd', 'datasetImport'],
   dashboard: ['dashboardSummarize'],
   screen: ['screenRead'],
-  lookup: ['lookupSave', 'lookupImport'],
+  lookup: ['lookupSave', 'lookupImport', 'lookupEdit', 'lookupRemove'],
 };
 const MESSAGE_CHANGED = 'The message changed while it was being processed. Please send it again.';
 const PROMPT_TOO_LONG = 'Questions must be no longer than 4000 characters.';
@@ -149,12 +157,31 @@ export class UserAssistantComponent {
   readonly messages = signal<Message[]>([]);
   readonly prompt = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(16000)] });
   readonly pendingLookup = signal<LookupEntries | null>(null);
+  readonly pendingLookupEdit = signal<PendingLookupChange | null>(null);
+  readonly pendingLookupRemoval = signal<PendingLookupRemoval | null>(null);
   readonly pendingForm = signal<AssistantFormUpdate | null>(null);
   readonly pendingDataset = signal<DatasetEntries | null>(null);
   readonly formReviewRows = computed(() => reviewRows(this.pendingForm()?.data));
   readonly lookupReviewRows = computed(() => {
     const entries = this.pendingLookup()?.entries ?? [];
     return entries.flatMap((entry, index) => reviewRows(entry, `Entry ${index + 1}`));
+  });
+  readonly lookupEditReviewRows = computed(() => {
+    const pending = this.pendingLookupEdit();
+    if (!pending) return [];
+    const rows: ReviewRow[] = [{ field: 'Entry', value: pending.entryName }];
+    for (const field of ['name', 'code', 'extra'] as const) {
+      const value = pending[field];
+      if (value !== null && value !== undefined) rows.push({ field: field === 'extra' ? 'Extra' : capitalize(field), value });
+    }
+    return rows.concat(reviewRows(pending.data, 'Data'));
+  });
+  readonly lookupRemovalRows = computed<ReviewRow[]>(() => {
+    const pending = this.pendingLookupRemoval();
+    if (!pending) return [];
+    const rows: ReviewRow[] = [{ field: 'Entry', value: pending.entryName }];
+    if (pending.code && pending.code !== pending.entryName) rows.push({ field: 'Code', value: pending.code });
+    return rows;
   });
   readonly datasetReviewRows = computed(() =>
     (this.pendingDataset()?.entries ?? []).flatMap((entry, index) => reviewRows(entry, `Entry ${index + 1}`)));
@@ -238,6 +265,8 @@ export class UserAssistantComponent {
     this.chatRequest?.unsubscribe();
     this.messages.set([]);
     this.pendingLookup.set(null);
+    this.pendingLookupEdit.set(null);
+    this.pendingLookupRemoval.set(null);
     this.pendingForm.set(null);
     this.pendingDataset.set(null);
     this.attachments.set([]);
@@ -376,7 +405,12 @@ export class UserAssistantComponent {
   canSend(): boolean {
     const screen = this.activeScreen();
     return !!screen && !this.loading() && !this.prompt.invalid && !!this.prompt.value.trim()
-      && (screen.type !== 'lookup' || this.hasCapability('lookupSave') || this.hasCapability('lookupImport'));
+      && (screen.type !== 'lookup' || this.canUseLookup());
+  }
+
+  private canUseLookup(): boolean {
+    return this.hasCapability('lookupSave') || this.hasCapability('lookupImport')
+      || this.hasCapability('lookupEdit') || this.hasCapability('lookupRemove');
   }
 
   onKeydown(event: KeyboardEvent): void {
@@ -392,7 +426,29 @@ export class UserAssistantComponent {
     const prompt = this.prompt.value.trim();
     this.contextNotice.set('');
     if (screen?.type === 'lookup') {
-      this.prepareLookup(this.hasCapability('lookupImport'));
+      if (!this.hasCapability('lookupEdit') && !this.hasCapability('lookupRemove')) {
+        this.prepareLookup(this.hasCapability('lookupImport'));
+        return;
+      }
+      if (this.promptTooLong()) return;
+      this.post<{ intent: LookupIntent }>(
+        `lookup/${screen.id}/intent`,
+        { prompt },
+        result => {
+          if (this.prompt.value.trim() !== prompt) {
+            this.error.set(MESSAGE_CHANGED);
+          } else if (result.intent === 'save' || result.intent === 'import') {
+            this.prepareLookup(result.intent === 'import');
+          } else if (result.intent === 'edit') {
+            this.prepareLookupEdit();
+          } else if (result.intent === 'remove') {
+            this.prepareLookupRemoval();
+          } else {
+            this.error.set(INTENT_UNKNOWN);
+          }
+        },
+        INTENT_UNKNOWN,
+      );
       return;
     }
     if (screen?.type === 'dataset' && (this.hasCapability('datasetAdd') || this.hasCapability('datasetImport'))) {
@@ -613,6 +669,8 @@ export class UserAssistantComponent {
     const contextVersion = this.contextVersion;
     this.withAttachments(attachments => {
       this.pendingLookup.set(null);
+      this.pendingLookupEdit.set(null);
+      this.pendingLookupRemoval.set(null);
       this.post<LookupEntries>(
         `lookup/${screen.id}/extract`, { prompt, importing, includeProfile: true, attachments },
         result => {
@@ -635,6 +693,99 @@ export class UserAssistantComponent {
         assistantMessage(`${result.saved} lookup ${result.saved === 1 ? 'entry' : 'entries'} saved.`)]);
       this.updates.lookupChanged.next(screen.id);
     }, 'Lookup entries could not be saved.');
+  }
+
+  prepareLookupEdit(): void {
+    const screen = this.activeScreen();
+    const prompt = this.prompt.value.trim();
+    if (screen?.type !== 'lookup' || !this.hasCapability('lookupEdit')
+        || !prompt || this.prompt.invalid || this.loading()) return;
+    const candidates = this.lookupCandidates();
+    if (candidates === undefined) return;
+    this.contextNotice.set('');
+    const contextVersion = this.contextVersion;
+    this.withAttachments(attachments => {
+      this.pendingLookupEdit.set(null);
+      this.pendingLookupRemoval.set(null);
+      this.post<LookupChange>(
+        `lookup/${screen.id}/edit/extract`, { prompt, candidates, includeProfile: true, attachments },
+        result => {
+          if (!this.sameContext(contextVersion)) return;
+          const entry = candidates.find(candidate => candidate.id === result.entryId);
+          this.pendingLookupEdit.set({ ...result, entryName: lookupEntryName(entry, result.entryId) });
+          this.reviewReady();
+        },
+        'The lookup change could not be prepared.',
+      );
+    });
+  }
+
+  applyLookupEdit(): void {
+    const screen = this.activeScreen();
+    const pending = this.pendingLookupEdit();
+    if (screen?.type !== 'lookup' || !pending || this.loading()) return;
+    this.post<{ saved: number }>(
+      `lookup/${screen.id}/edit/apply`,
+      { entryId: pending.entryId, name: pending.name, code: pending.code, extra: pending.extra, data: pending.data },
+      () => {
+        this.pendingLookupEdit.set(null);
+        this.messages.update(messages => [...messages,
+          assistantMessage(`Lookup entry "${pending.entryName}" updated.`)]);
+        this.updates.lookupChanged.next(screen.id);
+      },
+      'The lookup entry could not be updated.',
+    );
+  }
+
+  prepareLookupRemoval(): void {
+    const screen = this.activeScreen();
+    const prompt = this.prompt.value.trim();
+    if (screen?.type !== 'lookup' || !this.hasCapability('lookupRemove')
+        || !prompt || this.prompt.invalid || this.loading()) return;
+    const candidates = this.lookupCandidates();
+    if (candidates === undefined) return;
+    this.contextNotice.set('');
+    const contextVersion = this.contextVersion;
+    this.withAttachments(attachments => {
+      this.pendingLookupRemoval.set(null);
+      this.pendingLookup.set(null);
+      this.pendingLookupEdit.set(null);
+      this.post<LookupRemoval>(
+        `lookup/${screen.id}/remove/extract`, { prompt, candidates, includeProfile: true, attachments },
+        result => {
+          if (!this.sameContext(contextVersion)) return;
+          const entry = candidates.find(candidate => candidate.id === result.entryId);
+          this.pendingLookupRemoval.set({ ...result, entryName: lookupEntryName(entry, result.entryId) });
+          this.reviewReady();
+        },
+        'The lookup entry to remove could not be identified.',
+      );
+    });
+  }
+
+  applyLookupRemoval(): void {
+    const screen = this.activeScreen();
+    const pending = this.pendingLookupRemoval();
+    if (screen?.type !== 'lookup' || !pending || this.loading()) return;
+    this.post<{ saved: number }>(
+      `lookup/${screen.id}/remove/apply`, { entryId: pending.entryId },
+      () => {
+        this.pendingLookupRemoval.set(null);
+        this.messages.update(messages => [...messages,
+          assistantMessage(`Lookup entry "${pending.entryName}" removed.`)]);
+        this.updates.lookupChanged.next(screen.id);
+      },
+      'The lookup entry could not be removed.',
+    );
+  }
+
+  /** Entries the user can see; undefined when none are loaded yet. */
+  private lookupCandidates(): AssistantLookupEntry[] | undefined {
+    const screen = this.activeScreen();
+    const entries = screen ? this.updates.lookupContext(screen.id)?.entries ?? [] : [];
+    if (entries.length) return entries.slice(0, 60);
+    this.error.set('The lookup entries are still loading. Try again once they appear.');
+    return undefined;
   }
 
   private prepareDataset(importing: boolean): void {
@@ -763,6 +914,14 @@ function assistantMessage(content: string): Message {
     content,
     html: compileTpl('<x-markdown>{{markdown}}</x-markdown>', { markdown }, 'user-assistant'),
   };
+}
+
+function capitalize(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function lookupEntryName(entry: AssistantLookupEntry | undefined, entryId: number): string {
+  return entry?.name || entry?.code || `#${entryId}`;
 }
 
 function reviewRows(value: unknown, field = ''): ReviewRow[] {

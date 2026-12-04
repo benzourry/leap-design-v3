@@ -629,6 +629,94 @@ describe('UserAssistantComponent', () => {
     http.expectNone(`${baseApi}/app/5/user-assistant/runtime/lookup/23/save`);
   });
 
+  it('routes lookup edits through intent, review, and apply', () => {
+    route.snapshot.firstChild = { paramMap: convertToParamMap({ lookupId: '23' }) };
+    router.url = '/run/5/lookup/23';
+    const updates = TestBed.inject(UserAssistantUpdatesService);
+    const changed: number[] = [];
+    updates.lookupChanged.subscribe(id => changed.push(id));
+    const unregister = updates.registerLookupContext(id => id === 23
+      ? { lookupId: id, entries: [{ id: 100, name: 'Alice', code: 'A', extra: null }] } : null);
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true, name: 'Helper', capabilities: { lookupEdit: true },
+    });
+    fixture.componentInstance.opened.set(true);
+    fixture.componentInstance.prompt.setValue('set the age of Alice to 31');
+    fixture.componentInstance.send();
+    const intent = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/lookup/23/intent`);
+    expect(intent.request.body.prompt).toBe('set the age of Alice to 31');
+    intent.flush({ intent: 'edit' });
+    const extraction = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/lookup/23/edit/extract`);
+    expect(extraction.request.body.candidates).toEqual([{ id: 100, name: 'Alice', code: 'A', extra: null }]);
+    extraction.flush({ entryId: 100, name: null, code: null, extra: null, data: { age: 31 } });
+    expect(fixture.componentInstance.pendingLookupEdit()?.entryName).toBe('Alice');
+    expect(fixture.componentInstance.lookupEditReviewRows().map(row => row.field))
+      .toEqual(['Entry', 'Data › age']);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Update entry');
+    http.expectNone(`${baseApi}/app/5/user-assistant/runtime/lookup/23/extract`);
+    fixture.componentInstance.applyLookupEdit();
+    const apply = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/lookup/23/edit/apply`);
+    expect(apply.request.body).toEqual({ entryId: 100, name: null, code: null, extra: null, data: { age: 31 } });
+    apply.flush({ saved: 1 });
+    expect(fixture.componentInstance.pendingLookupEdit()).toBeNull();
+    expect(fixture.componentInstance.messages()[0].content).toContain('"Alice" updated');
+    expect(changed).toEqual([23]);
+    unregister();
+  });
+
+  it('confirms a lookup removal before deleting the entry', () => {
+    route.snapshot.firstChild = { paramMap: convertToParamMap({ lookupId: '23' }) };
+    router.url = '/run/5/lookup/23';
+    const updates = TestBed.inject(UserAssistantUpdatesService);
+    const unregister = updates.registerLookupContext(id => id === 23
+      ? { lookupId: id, entries: [{ id: 100, name: 'Alice', code: 'A', extra: null }] } : null);
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true, name: 'Helper', capabilities: { lookupRemove: true },
+    });
+    fixture.componentInstance.opened.set(true);
+    fixture.componentInstance.prompt.setValue('remove Alice');
+    fixture.componentInstance.send();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/lookup/23/intent`).flush({ intent: 'remove' });
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/lookup/23/remove/extract`)
+      .flush({ entryId: 100, name: 'Alice', code: 'A' });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.pendingLookupRemoval()?.entryName).toBe('Alice');
+    expect(fixture.nativeElement.textContent).toContain('This cannot be undone');
+    expect(fixture.nativeElement.querySelector('.btn-danger')).toBeTruthy();
+    http.expectNone(`${baseApi}/app/5/user-assistant/runtime/lookup/23/remove/apply`);
+    fixture.componentInstance.applyLookupRemoval();
+    const apply = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/lookup/23/remove/apply`);
+    expect(apply.request.body).toEqual({ entryId: 100 });
+    apply.flush({ saved: 1 });
+    expect(fixture.componentInstance.pendingLookupRemoval()).toBeNull();
+    expect(fixture.componentInstance.messages()[0].content).toContain('"Alice" removed');
+    unregister();
+  });
+
+  it('keeps the direct lookup extraction when only save or import is enabled', () => {
+    route.snapshot.firstChild = { paramMap: convertToParamMap({ lookupId: '23' }) };
+    router.url = '/run/5/lookup/23';
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true, name: 'Helper', capabilities: { lookupSave: true },
+    });
+    fixture.componentInstance.prompt.setValue('A: Alice');
+    fixture.componentInstance.send();
+    http.expectNone(`${baseApi}/app/5/user-assistant/runtime/lookup/23/intent`);
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/lookup/23/extract`)
+      .flush({ importing: false, entries: [{ code: 'A', name: 'Alice' }] });
+    expect(fixture.componentInstance.pendingLookup()?.entries.length).toBe(1);
+  });
+
   it('disables lookup send when neither lookup capability is enabled', () => {
     route.snapshot.firstChild = { paramMap: convertToParamMap({ lookupId: '23' }) };
     router.url = '/run/5/lookup/23';

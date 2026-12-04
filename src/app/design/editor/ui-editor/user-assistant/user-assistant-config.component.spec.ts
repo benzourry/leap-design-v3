@@ -55,6 +55,70 @@ describe('UserAssistantConfigComponent', () => {
     expect(component.apiKeyConfigured()).toBeTrue();
   });
 
+  it('exposes a capability entry for every option and sends the full capability set', () => {
+    const fixture = TestBed.createComponent(UserAssistantConfigComponent);
+    const component = fixture.componentInstance;
+    http.expectOne(`${baseApi}/app/5/user-assistant`).flush({ settings: null, apiKeyConfigured: false });
+    component.form.patchValue({ enabled: true, apiBaseUrl: 'https://example.com/v1', model: 'model' });
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = true;
+    checkbox.addEventListener('change', event => component.setCapability('lookupRemove', event));
+    checkbox.dispatchEvent(new Event('change'));
+    component.save();
+    const request = http.expectOne(`${baseApi}/app/5/user-assistant`);
+    const capabilities = request.request.body.settings.capabilities;
+    expect(Object.keys(capabilities).sort())
+      .toEqual(component.capabilityOptions.map(option => option.key).sort());
+    expect(capabilities.lookupRemove).toBeTrue();
+    expect(capabilities.lookupEdit).toBeFalse();
+    request.flush({ settings: request.request.body.settings, apiKeyConfigured: false });
+  });
+
+  it('groups capability options by component', () => {
+    const fixture = TestBed.createComponent(UserAssistantConfigComponent);
+    http.expectOne(`${baseApi}/app/5/user-assistant`).flush({ settings: null, apiKeyConfigured: false });
+    fixture.componentInstance.form.controls.enabled.setValue(true);
+    fixture.detectChanges();
+
+    const groups = Array.from(
+      fixture.nativeElement.querySelectorAll('.assistant-capability-group')
+    ) as HTMLElement[];
+
+    expect(groups.map(group => group.querySelector('legend')?.textContent?.trim()))
+      .toEqual(['Forms', 'Datasets', 'Dashboards', 'Custom screens', 'Lookups']);
+    expect(groups[0].textContent).toContain('Fill forms');
+    expect(groups[1].textContent).toContain('Import dataset entries');
+    expect(groups[4].textContent).toContain('Remove lookup entries');
+  });
+
+  it('selects and unselects all capabilities and resources', () => {
+    const fixture = TestBed.createComponent(UserAssistantConfigComponent);
+    const component = fixture.componentInstance;
+    http.expectOne(`${baseApi}/app/5/user-assistant`).flush({ settings: null, apiKeyConfigured: false });
+    component.resources.set({
+      form: [{ id: 1, label: 'Form one' }],
+      dataset: [{ id: 2, label: 'Dataset one' }],
+      dashboard: [{ id: 3, label: 'Dashboard one' }],
+      screen: [{ id: 4, label: 'Screen one' }],
+      lookup: [{ id: 5, label: 'Lookup one' }],
+    });
+
+    component.setAllCapabilities(true);
+    expect(Object.values(component.capabilities()).every(Boolean)).toBeTrue();
+    component.setAllCapabilities(false);
+    expect(Object.values(component.capabilities()).every(value => !value)).toBeTrue();
+
+    component.setAllResources(true);
+    expect(component.selectedResources()).toEqual({
+      form: [1], dataset: [2], dashboard: [3], screen: [4], lookup: [5],
+    });
+    component.setAllResources(false);
+    expect(component.selectedResources()).toEqual({
+      form: [], dataset: [], dashboard: [], screen: [], lookup: [],
+    });
+  });
+
   it('keeps the form available when saving fails', () => {
     const fixture = TestBed.createComponent(UserAssistantConfigComponent);
     const component = fixture.componentInstance;

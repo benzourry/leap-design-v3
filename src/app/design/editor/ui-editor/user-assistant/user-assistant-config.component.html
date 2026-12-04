@@ -78,15 +78,32 @@
             </div>
           </div>
           <div class="col-lg-5">
-            <h5>Capabilities</h5>
-            @for (capability of capabilityOptions; track capability.key) {
-              <div class="form-check">
-                <input class="form-check-input" type="checkbox" [id]="'cap-' + capability.key"
-                  [checked]="capabilities()[capability.key]" (change)="setCapability(capability.key, $event)">
-                <label class="form-check-label" [for]="'cap-' + capability.key">{{ capability.label }}</label>
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <h5 class="mb-0">Capabilities</h5>
+              <div class="d-inline-flex gap-1">
+                <button type="button" class="mini-action-btn" (click)="setAllCapabilities(true)">All</button>
+                <button type="button" class="mini-action-btn" (click)="setAllCapabilities(false)">None</button>
               </div>
+            </div>
+            @for (group of capabilityGroups; track group.label) {
+              <fieldset class="assistant-capability-group mb-3">
+                <legend class="fs-6">{{ group.label }}</legend>
+                @for (capability of group.options; track capability.key) {
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" [id]="'cap-' + capability.key"
+                      [checked]="capabilities()[capability.key]" (change)="setCapability(capability.key, $event)">
+                    <label class="form-check-label" [for]="'cap-' + capability.key">{{ capability.label }}</label>
+                  </div>
+                }
+              </fieldset>
             }
-            <h5 class="mt-4">Allowed resources</h5>
+            <div class="d-flex align-items-center justify-content-between mt-4 mb-2">
+              <h5 class="mb-0">Allowed resources</h5>
+              <div class="d-inline-flex gap-1">
+                <button type="button" class="mini-action-btn" (click)="setAllResources(true)">All</button>
+                <button type="button" class="mini-action-btn" (click)="setAllResources(false)">None</button>
+              </div>
+            </div>
             <p class="small text-body-secondary">Only selected resources can be used by the assistant.</p>
             @for (type of resourceTypes; track type.key) {
               <fieldset class="mb-3">
@@ -125,7 +142,7 @@
           <h5 class="assistant-about__heading">What it can do</h5>
           <ul class="assistant-about__list">
             <li><strong>Answer questions</strong> using visible screen text, current form values, and compatible dashboard chart data.</li>
-            <li><strong>Assist with actions (with your review):</strong> Fill out forms, create dataset drafts for compatible standalone forms, and extract or import lookups.</li>
+            <li><strong>Assist with actions (with your review):</strong> Fill out forms, create dataset drafts for compatible standalone forms, and add, import, edit, or remove lookups.</li>
           </ul>
         </div>
 

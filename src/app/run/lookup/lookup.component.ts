@@ -80,6 +80,12 @@ export class LookupComponent implements OnInit {
         this.assistantUpdates.lookupChanged.pipe(takeUntilDestroyed()).subscribe(id => {
             if (id === this.lookupId()) this.getLookupEntryList(1);
         });
+        this.destroyRef.onDestroy(this.assistantUpdates.registerLookupContext(id => id !== this.lookupId() ? null : {
+            lookupId: id,
+            entries: this.lookupEntryList().map(entry => ({
+                id: entry.id, name: entry.name ?? null, code: entry.code ?? null, extra: entry.extra ?? null,
+            })),
+        }));
         this.location.onPopState(() => this.modalService.dismissAll(''));
         
         this.utilityService.testOnline$()

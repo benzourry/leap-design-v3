@@ -11,7 +11,8 @@ import { AssistantContextService } from '../../assistant/assistant-context.servi
 
 type ResourceType = 'form' | 'dataset' | 'dashboard' | 'screen' | 'lookup';
 type Capability = 'formFill' | 'formSave' | 'formSubmit' | 'formSummarize' | 'datasetList'
-  | 'datasetAdd' | 'datasetImport' | 'dashboardSummarize' | 'screenRead' | 'lookupSave' | 'lookupImport';
+  | 'datasetAdd' | 'datasetImport' | 'dashboardSummarize' | 'screenRead' | 'lookupSave' | 'lookupImport'
+  | 'lookupEdit' | 'lookupRemove';
 
 interface UserAssistantSettings {
   enabled: boolean;
@@ -30,11 +31,17 @@ interface SettingsResponse {
   apiKeyConfigured: boolean;
 }
 
+interface CapabilityGroup {
+  label: string;
+  options: { key: Capability; label: string }[];
+}
+
 function emptyCapabilities(): Record<Capability, boolean> {
   return {
     formFill: false, formSave: false, formSubmit: false, formSummarize: false,
     datasetList: false, datasetAdd: false, datasetImport: false,
     dashboardSummarize: false, screenRead: false, lookupSave: false, lookupImport: false,
+    lookupEdit: false, lookupRemove: false,
   };
 }
 
@@ -66,15 +73,43 @@ export class UserAssistantConfigComponent {
     { name: 'Mistral', url: 'https://api.mistral.ai/v1' },
     { name: 'Google Gemini (OpenAI-compatible)', url: 'https://generativelanguage.googleapis.com/v1beta/openai/' },
   ];
-  readonly capabilityOptions: { key: Capability; label: string }[] = [
-    { key: 'formFill', label: 'Fill forms' }, { key: 'formSave', label: 'Save forms' },
-    { key: 'formSubmit', label: 'Submit forms' }, { key: 'formSummarize', label: 'Summarize forms' },
-    { key: 'datasetList', label: 'List and summarize datasets' },
-    { key: 'datasetAdd', label: 'Add dataset entries' }, { key: 'datasetImport', label: 'Import dataset entries' },
-    { key: 'dashboardSummarize', label: 'Summarize dashboards' },
-    { key: 'screenRead', label: 'Read custom screens' },
-    { key: 'lookupSave', label: 'Save lookup entries' }, { key: 'lookupImport', label: 'Import lookup entries' },
+  readonly capabilityGroups: CapabilityGroup[] = [
+    {
+      label: 'Forms',
+      options: [
+        { key: 'formFill', label: 'Fill forms' },
+        { key: 'formSave', label: 'Save forms' },
+        { key: 'formSubmit', label: 'Submit forms' },
+        { key: 'formSummarize', label: 'Summarize forms' },
+      ],
+    },
+    {
+      label: 'Datasets',
+      options: [
+        { key: 'datasetList', label: 'List and summarize datasets' },
+        { key: 'datasetAdd', label: 'Add dataset entries' },
+        { key: 'datasetImport', label: 'Import dataset entries' },
+      ],
+    },
+    {
+      label: 'Dashboards',
+      options: [{ key: 'dashboardSummarize', label: 'Summarize dashboards' }],
+    },
+    {
+      label: 'Custom screens',
+      options: [{ key: 'screenRead', label: 'Read custom screens' }],
+    },
+    {
+      label: 'Lookups',
+      options: [
+        { key: 'lookupSave', label: 'Save lookup entries' },
+        { key: 'lookupImport', label: 'Import lookup entries' },
+        { key: 'lookupEdit', label: 'Edit lookup entries' },
+        { key: 'lookupRemove', label: 'Remove lookup entries' },
+      ],
+    },
   ];
+  readonly capabilityOptions = this.capabilityGroups.flatMap(group => group.options);
   readonly resourceTypes: { key: ResourceType; label: string }[] = [
     { key: 'form', label: 'Forms' }, { key: 'dataset', label: 'Datasets' },
     { key: 'dashboard', label: 'Dashboards' }, { key: 'screen', label: 'Custom screens' },
@@ -179,12 +214,33 @@ export class UserAssistantConfigComponent {
     this.capabilities.update(current => ({ ...current, [key]: checked }));
   }
 
+  setAllCapabilities(checked: boolean): void {
+    this.capabilities.update(current =>
+      Object.fromEntries(
+        Object.keys(current).map(key => [key, checked])
+      ) as Record<Capability, boolean>
+    );
+  }
+
   setResource(type: ResourceType, id: number, event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
     this.selectedResources.update(current => ({
       ...current,
       [type]: checked ? [...current[type], id] : current[type].filter(value => value !== id),
     }));
+  }
+
+  setAllResources(checked: boolean): void {
+    this.selectedResources.update(current =>
+      Object.fromEntries(
+        Object.entries(current).map(([type, selected]) => [
+          type,
+          checked
+            ? this.resources()[type as ResourceType].map(resource => resource.id)
+            : [],
+        ])
+      ) as Record<ResourceType, number[]>
+    );
   }
 
   loadModels(): void {
