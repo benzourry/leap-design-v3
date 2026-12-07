@@ -71,7 +71,7 @@ describe('Editor Run As dialog', () => {
     localStorage.setItem('debugAppId', appId);
     const { harness, navigate } = await openDialog();
     const dialog = document.querySelector<HTMLElement>('.modal')!;
-    const entries = dialog.querySelectorAll<HTMLButtonElement>('.list-group-item');
+    const entries = dialog.querySelectorAll<HTMLButtonElement>('.list-group-item > button:first-child');
     expect(entries.length).toBe(2);
     expect(dialog.querySelector<HTMLInputElement>('#run-as-email')!.value).toBe('last@example.test');
     expect(entries[1].querySelector('img')!.getAttribute('src')).toContain(`/user/${appId}/photo/other%2Btag%40example.test`);
@@ -107,6 +107,21 @@ describe('Editor Run As dialog', () => {
     await harness.fixture.whenStable();
     expect(getUserDebug).toHaveBeenCalledWith('person@example.test', appId);
     expect(JSON.parse(localStorage.getItem(historyKey)!)).toEqual(['person@example.test']);
+  });
+
+  it('removes an email from the Run As history without running it', async () => {
+    localStorage.setItem(historyKey, JSON.stringify(['first@example.test', 'other@example.test']));
+    const { harness, navigate } = await openDialog();
+    const removeButtons = document.querySelectorAll<HTMLButtonElement>('.modal [aria-label^="Remove"]');
+    expect(removeButtons.length).toBe(2);
+
+    removeButtons[1].click();
+    harness.detectChanges();
+
+    expect(JSON.parse(localStorage.getItem(historyKey)!)).toEqual(['first@example.test']);
+    expect(document.querySelectorAll('.modal [aria-label^="Remove"]').length).toBe(1);
+    expect(getUserDebug).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('does not save failed attempts or run when the dialog is cancelled', async () => {

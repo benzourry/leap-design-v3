@@ -304,6 +304,13 @@ export class EditorComponent implements OnInit {
         return [];
     }
 
+    removeRunAsEmail(email: string) {
+        const emails = this.runAsEmails().filter(item =>
+            item.toLowerCase() !== email.toLowerCase());
+        this.runAsEmails.set(emails);
+        localStorage.setItem(`debugEmailHistory-${this.appId}`, JSON.stringify(emails));
+    }
+
     runAsPhotoUrl(email: string): string {
         return `${this.base}/user/${encodeURIComponent(String(this.appId))}/photo/${encodeURIComponent(email)}`;
     }

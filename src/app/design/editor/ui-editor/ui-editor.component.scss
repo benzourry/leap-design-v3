@@ -5,7 +5,7 @@
 }
 .group-list > a.element fa-icon { color: var(--reka-text-muted); }
 .group-list > a.element .assistant-icon {
-  width: 1em;
+  width: 1.25em;
   height: 1em;
   vertical-align: -.125em;
   color: var(--reka-text-muted);
@@ -66,6 +66,7 @@
     &::after { order: -1; margin: 0; width: .75rem; height: .75rem; background-size: .75rem; }
     fa-icon { color: var(--reka-text-muted); }
     &:not(.collapsed) fa-icon { color: var(--reka-accent); }
+    &:not(.collapsed) { color: var(--reka-accent); }
   }
 
   .accordion-body { padding: 0 0 .5rem; }
