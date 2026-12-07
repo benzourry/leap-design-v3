@@ -5,14 +5,16 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faAngleDown, faInfoCircle } from '@fortawesome/free-solid-svg-icons';
-import { forkJoin, switchMap } from 'rxjs';
+import { forkJoin, of, switchMap } from 'rxjs';
 import { baseApi } from '../../../../_shared/constant.service';
+import { ToastService } from '../../../../_shared/service/toast-service';
 import { AssistantContextService } from '../../assistant/assistant-context.service';
 
-type ResourceType = 'form' | 'dataset' | 'dashboard' | 'screen' | 'lookup';
+type ResourceType = 'form' | 'dataset' | 'dashboard' | 'screen' | 'lookup' | 'start';
 type Capability = 'formFill' | 'formSave' | 'formSubmit' | 'formSummarize' | 'datasetList'
-  | 'datasetAdd' | 'datasetImport' | 'dashboardSummarize' | 'screenRead' | 'lookupSave' | 'lookupImport'
-  | 'lookupEdit' | 'lookupRemove';
+  | 'datasetAdd' | 'datasetImport' | 'datasetEdit' | 'datasetRemove' | 'dashboardSummarize' | 'screenRead'
+  | 'lookupSave' | 'lookupImport'
+  | 'lookupEdit' | 'lookupRemove' | 'resourceSearch' | 'resourceNavigate' | 'workflowSuggest' | 'startRead';
 
 interface UserAssistantSettings {
   enabled: boolean;
@@ -40,13 +42,17 @@ function emptyCapabilities(): Record<Capability, boolean> {
   return {
     formFill: false, formSave: false, formSubmit: false, formSummarize: false,
     datasetList: false, datasetAdd: false, datasetImport: false,
+    datasetEdit: false, datasetRemove: false,
     dashboardSummarize: false, screenRead: false, lookupSave: false, lookupImport: false,
     lookupEdit: false, lookupRemove: false,
+    resourceSearch: false, resourceNavigate: false,
+    workflowSuggest: false,
+    startRead: false,
   };
 }
 
 function emptyResources(): Record<ResourceType, number[]> {
-  return { form: [], dataset: [], dashboard: [], screen: [], lookup: [] };
+  return { form: [], dataset: [], dashboard: [], screen: [], lookup: [], start: [] };
 }
 
 @Component({
@@ -60,6 +66,7 @@ export class UserAssistantConfigComponent {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
   private readonly context = inject(AssistantContextService);
+  private readonly toastService = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(FormBuilder).nonNullable;
 
@@ -75,6 +82,19 @@ export class UserAssistantConfigComponent {
   ];
   readonly capabilityGroups: CapabilityGroup[] = [
     {
+      label: 'Navigation',
+      options: [
+        { key: 'resourceSearch', label: 'Search allowed resources and records' },
+        { key: 'resourceNavigate', label: 'Navigate to resources and records' },
+      ],
+    },
+    {
+      label: 'Workflows',
+      options: [
+        { key: 'workflowSuggest', label: 'Suggest next steps for completing a task' },
+      ],
+    },
+    {
       label: 'Forms',
       options: [
         { key: 'formFill', label: 'Fill forms' },
@@ -89,6 +109,8 @@ export class UserAssistantConfigComponent {
         { key: 'datasetList', label: 'List and summarize datasets' },
         { key: 'datasetAdd', label: 'Add dataset entries' },
         { key: 'datasetImport', label: 'Import dataset entries' },
+        { key: 'datasetEdit', label: 'Edit dataset entries' },
+        { key: 'datasetRemove', label: 'Remove dataset entries' },
       ],
     },
     {
@@ -98,6 +120,10 @@ export class UserAssistantConfigComponent {
     {
       label: 'Custom screens',
       options: [{ key: 'screenRead', label: 'Read custom screens' }],
+    },
+    {
+      label: 'Start page',
+      options: [{ key: 'startRead', label: 'Read start tiles' }],
     },
     {
       label: 'Lookups',
@@ -113,7 +139,7 @@ export class UserAssistantConfigComponent {
   readonly resourceTypes: { key: ResourceType; label: string }[] = [
     { key: 'form', label: 'Forms' }, { key: 'dataset', label: 'Datasets' },
     { key: 'dashboard', label: 'Dashboards' }, { key: 'screen', label: 'Custom screens' },
-    { key: 'lookup', label: 'Lookups' },
+    { key: 'lookup', label: 'Lookups' }, { key: 'start', label: 'Start page' },
   ];
   readonly form = this.fb.group({
     enabled: false,
@@ -128,7 +154,7 @@ export class UserAssistantConfigComponent {
   readonly capabilities = signal(emptyCapabilities());
   readonly selectedResources = signal(emptyResources());
   readonly resources = signal<Record<ResourceType, { id: number; label: string }[]>>({
-    form: [], dataset: [], dashboard: [], screen: [], lookup: [],
+    form: [], dataset: [], dashboard: [], screen: [], lookup: [], start: [],
   });
   readonly loading = signal(true);
   readonly loaded = signal(false);
@@ -136,7 +162,6 @@ export class UserAssistantConfigComponent {
   readonly modelsLoading = signal(false);
   readonly apiKeyConfigured = signal(false);
   readonly models = signal<string[]>([]);
-  readonly message = signal('');
   readonly error = signal('');
   readonly provider = signal('');
   readonly aboutOpen = signal(false);
@@ -157,7 +182,6 @@ export class UserAssistantConfigComponent {
         this.loading.set(true);
         this.loaded.set(false);
         this.error.set('');
-        this.message.set('');
         this.form.reset();
         this.capabilities.set(emptyCapabilities());
         this.selectedResources.set(emptyResources());
@@ -172,6 +196,7 @@ export class UserAssistantConfigComponent {
           dashboard: this.context.listPromptEntityOptions(this.appId, 'dashboard'),
           screen: this.context.listPromptEntityOptions(this.appId, 'screen'),
           lookup: this.context.listPromptEntityOptions(this.appId, 'lookup'),
+          start: of([{ id: this.appId, label: 'Start tiles' }]),
         });
       }),
       takeUntilDestroyed(this.destroyRef)
@@ -185,8 +210,8 @@ export class UserAssistantConfigComponent {
           const apiBaseUrl = savedProvider?.url ?? config.settings.apiBaseUrl;
           this.form.patchValue({ ...config.settings, apiBaseUrl, apiKey: '',
             profileFields: (config.settings.profileFields ?? ['name', 'email']).join(', ') });
-          this.capabilities.set(config.settings.capabilities);
-          this.selectedResources.set(config.settings.resources);
+          this.capabilities.set({ ...emptyCapabilities(), ...config.settings.capabilities });
+          this.selectedResources.set({ ...emptyResources(), ...config.settings.resources });
           this.provider.set(savedProvider?.url ?? 'custom');
         }
         this.loaded.set(true);
@@ -285,7 +310,6 @@ export class UserAssistantConfigComponent {
     }
     this.saving.set(true);
     this.error.set('');
-    this.message.set('');
     this.http.put<SettingsResponse>(this.url(), {
       settings: { ...settings, profileFields: [...new Set(profileFields.split(',').map(field => field.trim()).filter(Boolean))],
         capabilities: this.capabilities(), resources: this.selectedResources() },
@@ -295,7 +319,7 @@ export class UserAssistantConfigComponent {
         if (appId !== this.appId) return;
         this.apiKeyConfigured.set(response.apiKeyConfigured);
         this.form.controls.apiKey.setValue('');
-        this.message.set('Assistant settings saved.');
+        this.toastService.show('Assistant settings saved.', { classname: 'bg-success text-light' });
         this.saving.set(false);
       },
       error: error => {

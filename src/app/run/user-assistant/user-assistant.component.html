@@ -46,6 +46,36 @@
         @if (loading()) { <p role="status">Thinking...</p> }
         @if (error()) { <p class="text-danger" role="alert">{{ error() }}</p> }
         @if (contextNotice()) { <p class="text-body-secondary" role="status">{{ contextNotice() }}</p> }
+        @if (pendingNavigation().length) {
+          <div class="border rounded p-2 mb-2">
+            <p class="small fw-semibold mb-2">Choose a destination:</p>
+            @for (match of pendingNavigation(); track match.type + '-' + match.id + '-' + match.route) {
+              <button type="button" class="d-block w-100 text-start btn btn-outline-primary btn-sm mb-2"
+                (click)="navigateTo(match)">
+                <strong>{{ match.label }}</strong>
+                @if (match.description) {
+                  <span class="d-block small text-body-secondary">{{ match.description }}</span>
+                }
+              </button>
+            }
+            <button type="button" class="btn btn-outline-secondary btn-sm"
+              [disabled]="loading()" (click)="pendingNavigation.set([])">Cancel</button>
+          </div>
+        }
+        @if (pendingWorkflow().length) {
+          <div class="border rounded p-2 mb-2">
+            <p class="small fw-semibold mb-2">Suggested next steps:</p>
+            @for (suggestion of pendingWorkflow(); track suggestion.title + '-' + suggestion.kind + '-' + $index) {
+              <button type="button" class="d-block w-100 text-start btn btn-outline-primary btn-sm mb-2"
+                (click)="useWorkflowSuggestion(suggestion)">
+                <strong>{{ suggestion.title }}</strong>
+                <span class="d-block small text-body-secondary">{{ suggestion.description }}</span>
+              </button>
+            }
+            <button type="button" class="btn btn-outline-secondary btn-sm"
+              [disabled]="loading()" (click)="pendingWorkflow.set([])">Dismiss</button>
+          </div>
+        }
         @if (pendingLookup(); as pending) {
           <div class="border rounded p-2 mb-2">
             <p class="small fw-semibold">Review {{ pending.entries.length }} proposed lookup entries before saving:</p>
@@ -129,6 +159,40 @@
             </div>
             <button type="button" class="btn btn-primary btn-sm me-2" [disabled]="loading()" (click)="saveDataset()">Save drafts</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingDataset.set(null)">Discard</button>
+          </div>
+        }
+        @if (pendingDatasetEdit(); as pending) {
+          <div class="border rounded p-2 mb-2">
+            <p class="small fw-semibold">Review the proposed change to dataset entry "{{ pending.entryLabel }}". Only the listed fields change:</p>
+            <div class="table-responsive">
+              <table class="table table-sm table-bordered small assistant-review-table">
+                <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+                <tbody>
+                  @for (row of datasetEditReviewRows(); track $index) {
+                    <tr><th scope="row">{{ row.field }}</th><td>{{ row.value }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm me-2" [disabled]="loading()" (click)="applyDatasetEdit()">Update entry</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingDatasetEdit.set(null)">Discard</button>
+          </div>
+        }
+        @if (pendingDatasetRemoval(); as pending) {
+          <div class="border rounded p-2 mb-2">
+            <p class="small fw-semibold">Confirm removing this dataset entry. This cannot be undone:</p>
+            <div class="table-responsive">
+              <table class="table table-sm table-bordered small assistant-review-table">
+                <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+                <tbody>
+                  @for (row of datasetRemovalRows(); track $index) {
+                    <tr><th scope="row">{{ row.field }}</th><td>{{ row.value }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm me-2" [disabled]="loading()" (click)="applyDatasetRemoval()">Remove entry</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingDatasetRemoval.set(null)">Discard</button>
           </div>
         }
       </div>

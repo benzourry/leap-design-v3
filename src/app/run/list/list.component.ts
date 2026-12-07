@@ -45,7 +45,7 @@ import { StepWizardComponent } from '../_component/step-wizard.component';
 import { UserEntryFilterComponent } from '../_component/user-entry-filter/user-entry-filter.component';
 import { ViewportService } from '../../_shared/service/viewport.service';
 import { PullToRefreshDirective } from '../_directive/pull-to-refresh.directive';
-import { UserAssistantUpdatesService } from '../user-assistant/user-assistant-updates.service';
+import { datasetEntryLabel, UserAssistantUpdatesService } from '../user-assistant/user-assistant-updates.service';
 
 @Component({
   selector: 'app-list',
@@ -225,6 +225,14 @@ export class ListComponent implements OnInit, OnDestroy {
     this.assistantUpdates.datasetChanged.pipe(takeUntilDestroyed()).subscribe(id => {
       if (Number(this.datasetId()) === id && this.dataset()) this.getEntryList(this.pageNumber(), this.sort());
     });
+    this.destroyRef.onDestroy(this.assistantUpdates.registerDatasetContext(id =>
+      Number(this.datasetId()) !== id ? null : {
+        datasetId: id,
+        entries: this.entryList().map(entry => ({
+          id: entry.id,
+          label: datasetEntryLabel({ id: entry.id, data: entry.data ?? entry.prev ?? null }, this.datasetEntryCodes()),
+        })),
+      }));
 
     effect(() => {
         const id = this.datasetId();
@@ -468,6 +476,12 @@ export class ListComponent implements OnInit, OnDestroy {
         },
         error: () => this.itemLoading.set(false)
       });
+  }
+
+  private datasetEntryCodes(): string[] {
+    return (this.dataset()?.items ?? [])
+      .filter((item: any) => (item.root ?? 'data') === 'data' && item.code)
+      .map((item: any) => item.code);
   }
 
   calculateRowMetadata(e: any) {

@@ -10,9 +10,9 @@ import { filter, Subscription } from 'rxjs';
 import { baseApi } from '../../_shared/constant.service';
 import { ASSISTANT_ATTACHMENT_ACCEPT, ASSISTANT_ATTACHMENT_TYPES, assistantAttachmentType } from '../../_shared/assistant-attachment';
 import { atobUTF, compileTpl } from '../../_shared/utils';
-import { AssistantFormUpdate, AssistantLookupEntry, UserAssistantUpdatesService, visibleFormValues, visibleViewEntry } from './user-assistant-updates.service';
+import { AssistantDatasetEntry, AssistantFormUpdate, AssistantLookupEntry, UserAssistantUpdatesService, visibleFormValues, visibleViewEntry } from './user-assistant-updates.service';
 
-type ResourceType = 'form' | 'dataset' | 'dashboard' | 'screen' | 'lookup';
+type ResourceType = 'form' | 'dataset' | 'dashboard' | 'screen' | 'lookup' | 'start';
 interface ActiveScreen { type: ResourceType; id: number; action: string | null }
 interface Message { role: 'user' | 'assistant'; content: string; html?: string }
 interface ReviewRow { field: string; value: string }
@@ -30,9 +30,30 @@ export interface LookupRemoval { entryId: number; name: string | null; code: str
 interface PendingLookupChange extends LookupChange { entryName: string }
 interface PendingLookupRemoval extends LookupRemoval { entryName: string }
 interface DatasetEntries { importing: boolean; formId: number; entries: Record<string, unknown>[] }
+export interface DatasetChange { entryId: number; data: Record<string, unknown> | null }
+export interface DatasetRemoval { entryId: number }
+interface PendingDatasetChange extends DatasetChange { entryLabel: string }
+interface PendingDatasetRemoval extends DatasetRemoval { entryLabel: string }
 interface Attachment { name: string; mimeType: string; dataBase64: string }
+interface NavigationMatch {
+  type: string;
+  id: number;
+  label: string;
+  route: string;
+  description: string | null;
+}
+interface NavigationPlan { navigation: boolean; matches: NavigationMatch[] }
+interface WorkflowSuggestion {
+  title: string;
+  description: string;
+  kind: 'navigate' | 'chat';
+  route: string | null;
+  prompt: string | null;
+}
+interface WorkflowPlan { workflow: boolean; suggestions: WorkflowSuggestion[] }
 type FormIntent = 'fill' | 'save' | 'submit' | 'chat';
 type LookupIntent = 'save' | 'import' | 'edit' | 'remove';
+type DatasetIntent = 'add' | 'import' | 'edit' | 'remove' | 'chat';
 
 const MAX_ATTACHMENTS = 4;
 const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
@@ -41,10 +62,11 @@ const MAX_PROMPT_LENGTH = 4000;
 /** Capabilities the assistant can use on each kind of screen. */
 const SCREEN_CAPABILITIES: Record<ResourceType, string[]> = {
   form: ['formSummarize', 'formFill', 'formSave', 'formSubmit'],
-  dataset: ['datasetList', 'datasetAdd', 'datasetImport'],
+  dataset: ['datasetList', 'datasetAdd', 'datasetImport', 'datasetEdit', 'datasetRemove'],
   dashboard: ['dashboardSummarize'],
   screen: ['screenRead'],
   lookup: ['lookupSave', 'lookupImport', 'lookupEdit', 'lookupRemove'],
+  start: ['startRead'],
 };
 const MESSAGE_CHANGED = 'The message changed while it was being processed. Please send it again.';
 const PROMPT_TOO_LONG = 'Questions must be no longer than 4000 characters.';
@@ -161,6 +183,10 @@ export class UserAssistantComponent {
   readonly pendingLookupRemoval = signal<PendingLookupRemoval | null>(null);
   readonly pendingForm = signal<AssistantFormUpdate | null>(null);
   readonly pendingDataset = signal<DatasetEntries | null>(null);
+  readonly pendingDatasetEdit = signal<PendingDatasetChange | null>(null);
+  readonly pendingDatasetRemoval = signal<PendingDatasetRemoval | null>(null);
+  readonly pendingNavigation = signal<NavigationMatch[]>([]);
+  readonly pendingWorkflow = signal<WorkflowSuggestion[]>([]);
   readonly formReviewRows = computed(() => reviewRows(this.pendingForm()?.data));
   readonly lookupReviewRows = computed(() => {
     const entries = this.pendingLookup()?.entries ?? [];
@@ -185,11 +211,23 @@ export class UserAssistantComponent {
   });
   readonly datasetReviewRows = computed(() =>
     (this.pendingDataset()?.entries ?? []).flatMap((entry, index) => reviewRows(entry, `Entry ${index + 1}`)));
+  readonly datasetEditReviewRows = computed<ReviewRow[]>(() => {
+    const pending = this.pendingDatasetEdit();
+    if (!pending) return [];
+    return [{ field: 'Entry', value: pending.entryLabel }].concat(reviewRows(pending.data, 'Data'));
+  });
+  readonly datasetRemovalRows = computed<ReviewRow[]>(() => {
+    const pending = this.pendingDatasetRemoval();
+    return pending ? [{ field: 'Entry', value: pending.entryLabel }] : [];
+  });
   /** True when the assistant is enabled and allowed to work with the screen on display. */
   readonly screenEnabled = computed(() => {
     const availability = this.availability();
     const screen = this.activeScreen();
-    if (!availability?.enabled || !screen) return false;
+    if (!availability?.enabled) return false;
+    if (this.hasCapability('resourceSearch') && this.hasCapability('resourceNavigate')) return true;
+    if (this.hasCapability('workflowSuggest') && screen) return true;
+    if (!screen) return false;
     // Mirrors the server check, so the launcher never shows where a request would be denied.
     const capabilities = availability.capabilities;
     if (!SCREEN_CAPABILITIES[screen.type].some(capability => capabilities?.[capability])) return false;
@@ -269,6 +307,10 @@ export class UserAssistantComponent {
     this.pendingLookupRemoval.set(null);
     this.pendingForm.set(null);
     this.pendingDataset.set(null);
+    this.pendingDatasetEdit.set(null);
+    this.pendingDatasetRemoval.set(null);
+    this.pendingNavigation.set([]);
+    this.pendingWorkflow.set([]);
     this.attachments.set([]);
     this.draggingFiles.set(false);
     this.error.set('');
@@ -285,8 +327,15 @@ export class UserAssistantComponent {
     ];
     const match = types.find(item => snapshot?.paramMap.has(item.param));
     const id = match ? Number(snapshot?.paramMap.get(match.param)) : 0;
+    const isStart = this.router.url.split('?')[0].split('/').filter(Boolean).at(-1) === 'start';
+    const urlSegments = this.router.url.split('?')[0].split('/').filter(Boolean);
+    const runIndex = urlSegments.indexOf('run');
+    const appId = runIndex >= 0 ? Number(urlSegments[runIndex + 1]) : 0;
     this.activeScreen.set(match && Number.isSafeInteger(id) && id > 0
-      ? { type: match.type, id, action: snapshot?.paramMap.get('action') ?? null } : null);
+      ? { type: match.type, id, action: snapshot?.paramMap.get('action') ?? null }
+      : isStart && Number.isSafeInteger(appId) && appId > 0
+        ? { type: 'start', id: appId, action: null }
+        : null);
     if (this.navigationKey !== this.router.url) {
       this.navigationVersion++;
       this.navigationKey = this.router.url;
@@ -404,13 +453,20 @@ export class UserAssistantComponent {
 
   canSend(): boolean {
     const screen = this.activeScreen();
-    return !!screen && !this.loading() && !this.prompt.invalid && !!this.prompt.value.trim()
-      && (screen.type !== 'lookup' || this.canUseLookup());
+    const navigationEnabled = this.hasCapability('resourceSearch') && this.hasCapability('resourceNavigate');
+    const workflowEnabled = this.hasCapability('workflowSuggest') && !!screen;
+    return (!!screen || navigationEnabled || workflowEnabled) && !this.loading() && !this.prompt.invalid && !!this.prompt.value.trim()
+      && (!screen || screen.type !== 'lookup' || this.canUseLookup());
   }
 
   private canUseLookup(): boolean {
     return this.hasCapability('lookupSave') || this.hasCapability('lookupImport')
       || this.hasCapability('lookupEdit') || this.hasCapability('lookupRemove');
+  }
+
+  private hasDatasetIntent(): boolean {
+    return this.hasCapability('datasetAdd') || this.hasCapability('datasetImport')
+      || this.hasCapability('datasetEdit') || this.hasCapability('datasetRemove');
   }
 
   onKeydown(event: KeyboardEvent): void {
@@ -422,9 +478,81 @@ export class UserAssistantComponent {
 
   send(): void {
     if (!this.canSend()) return;
-    const screen = this.activeScreen();
     const prompt = this.prompt.value.trim();
     this.contextNotice.set('');
+    if (this.hasCapability('resourceSearch') && this.hasCapability('resourceNavigate')) {
+      if (this.promptTooLong()) return;
+      this.pendingNavigation.set([]);
+      this.post<NavigationPlan>(
+        'navigation/search',
+        { prompt },
+        result => {
+          if (this.prompt.value.trim() !== prompt) {
+            this.error.set(MESSAGE_CHANGED);
+            return;
+          }
+          if (result.navigation) {
+            this.messages.update(messages => [...messages, { role: 'user', content: prompt }]);
+            this.prompt.reset();
+            this.pendingNavigation.set(result.matches);
+            if (!result.matches.length) {
+              this.messages.update(messages => [...messages,
+                assistantMessage('No permitted destination matched that request.')]);
+            }
+            return;
+          }
+          this.continueAfterNavigation(prompt);
+        },
+        'The assistant could not determine a destination.',
+      );
+      return;
+    }
+    this.continueAfterNavigation(prompt);
+  }
+
+  private continueAfterNavigation(prompt: string): void {
+    if (this.hasCapability('workflowSuggest')) {
+      this.suggestWorkflow(prompt);
+      return;
+    }
+    this.continueSend(prompt);
+  }
+
+  private suggestWorkflow(prompt: string): void {
+    const screen = this.activeScreen();
+    const element = screen
+      ? (document.getElementById(`${screen.type}-${screen.id}`)
+        ?? (screen.type === 'start' ? document.getElementById('_viewport') : null))
+      : null;
+    const visibleText = element?.innerText?.slice(0, 20000) ?? '';
+    this.post<WorkflowPlan>(
+      'workflow/suggest',
+      {
+        prompt,
+        resourceType: screen?.type ?? null,
+        resourceId: screen?.id ?? null,
+        visibleText,
+      },
+      result => {
+        if (this.prompt.value.trim() !== prompt) {
+          this.error.set(MESSAGE_CHANGED);
+          return;
+        }
+        if (result.workflow && result.suggestions.length) {
+          this.messages.update(messages => [...messages, { role: 'user', content: prompt }]);
+          this.prompt.reset();
+          this.pendingNavigation.set([]);
+          this.pendingWorkflow.set(result.suggestions);
+          return;
+        }
+        this.continueSend(prompt);
+      },
+      'The assistant could not suggest next steps.',
+    );
+  }
+
+  private continueSend(prompt: string): void {
+    const screen = this.activeScreen();
     if (screen?.type === 'lookup') {
       if (!this.hasCapability('lookupEdit') && !this.hasCapability('lookupRemove')) {
         this.prepareLookup(this.hasCapability('lookupImport'));
@@ -451,9 +579,9 @@ export class UserAssistantComponent {
       );
       return;
     }
-    if (screen?.type === 'dataset' && (this.hasCapability('datasetAdd') || this.hasCapability('datasetImport'))) {
+    if (screen?.type === 'dataset' && this.hasDatasetIntent()) {
       if (this.promptTooLong()) return;
-      this.post<{ intent: 'add' | 'import' | 'chat' }>(
+      this.post<{ intent: DatasetIntent }>(
         `dataset/${screen.id}/intent`,
         { prompt, importing: !this.hasCapability('datasetAdd') },
         result => {
@@ -463,6 +591,10 @@ export class UserAssistantComponent {
             this.sendChat();
           } else if (result.intent === 'add' || result.intent === 'import') {
             this.prepareDataset(result.intent === 'import');
+          } else if (result.intent === 'edit') {
+            this.prepareDatasetEdit();
+          } else if (result.intent === 'remove') {
+            this.prepareDatasetRemoval();
           } else {
             this.error.set(INTENT_UNKNOWN);
           }
@@ -498,6 +630,25 @@ export class UserAssistantComponent {
     this.sendChat();
   }
 
+  navigateTo(match: NavigationMatch): void {
+    if (!match?.route || this.loading()) return;
+    this.pendingNavigation.set([]);
+    void this.router.navigateByUrl(match.route);
+  }
+
+  useWorkflowSuggestion(suggestion: WorkflowSuggestion): void {
+    if (this.loading()) return;
+    this.pendingWorkflow.set([]);
+    if (suggestion.kind === 'navigate' && suggestion.route) {
+      void this.router.navigateByUrl(suggestion.route);
+      return;
+    }
+    if (suggestion.kind === 'chat' && suggestion.prompt) {
+      this.prompt.setValue(suggestion.prompt);
+      this.continueSend(suggestion.prompt);
+    }
+  }
+
   /** The intent call is only worth making when a form capability can act on its result. */
   private canUseFormIntent(action: string | null): boolean {
     if (action !== 'add' && action !== 'edit') return false;
@@ -521,7 +672,8 @@ export class UserAssistantComponent {
     const viewport = document.getElementById('_viewport');
     const prefixes = screen.type === 'form' ? ['form', 'view'] : [screen.type];
     const screenElement = prefixes.map(prefix => viewport?.querySelector<HTMLElement>(`#${prefix}-${screen.id}`))
-      .find(element => !!element);
+      .find(element => !!element)
+      ?? (screen.type === 'start' ? viewport : undefined);
     if (!screenElement) {
       this.error.set('Screen context cannot be included while the screen is loading.');
       return;
@@ -801,6 +953,8 @@ export class UserAssistantComponent {
     const contextVersion = this.contextVersion;
     this.withAttachments(attachments => {
       this.pendingDataset.set(null);
+      this.pendingDatasetEdit.set(null);
+      this.pendingDatasetRemoval.set(null);
       this.post<DatasetEntries>(
         `dataset/${screen.id}/extract`, { prompt, importing, includeProfile: true, attachments },
         result => {
@@ -831,6 +985,99 @@ export class UserAssistantComponent {
         this.error.set(this.errorMessage(error, 'Dataset entries could not be saved.'));
       }
     });
+  }
+
+  prepareDatasetEdit(): void {
+    const screen = this.activeScreen();
+    const prompt = this.prompt.value.trim();
+    if (screen?.type !== 'dataset' || !this.hasCapability('datasetEdit')
+        || !prompt || this.prompt.invalid || this.loading()) return;
+    const candidates = this.datasetCandidates();
+    if (candidates === undefined) return;
+    this.contextNotice.set('');
+    const contextVersion = this.contextVersion;
+    this.withAttachments(attachments => {
+      this.pendingDataset.set(null);
+      this.pendingDatasetEdit.set(null);
+      this.pendingDatasetRemoval.set(null);
+      this.post<DatasetChange>(
+        `dataset/${screen.id}/edit/extract`, { prompt, candidates, includeProfile: true, attachments },
+        result => {
+          if (!this.sameContext(contextVersion)) return;
+          const entry = candidates.find(candidate => candidate.id === result.entryId);
+          this.pendingDatasetEdit.set({ ...result, entryLabel: entry?.label ?? `#${result.entryId}` });
+          this.reviewReady();
+        },
+        'The dataset change could not be prepared.',
+      );
+    });
+  }
+
+  applyDatasetEdit(): void {
+    const screen = this.activeScreen();
+    const pending = this.pendingDatasetEdit();
+    if (screen?.type !== 'dataset' || !pending || this.loading()) return;
+    this.post<{ saved: number }>(
+      `dataset/${screen.id}/edit/apply`, { entryId: pending.entryId, data: pending.data },
+      () => {
+        this.pendingDatasetEdit.set(null);
+        this.messages.update(messages => [...messages,
+          assistantMessage(`Dataset entry "${pending.entryLabel}" updated.`)]);
+        this.updates.datasetChanged.next(screen.id);
+      },
+      'The dataset entry could not be updated.',
+    );
+  }
+
+  prepareDatasetRemoval(): void {
+    const screen = this.activeScreen();
+    const prompt = this.prompt.value.trim();
+    if (screen?.type !== 'dataset' || !this.hasCapability('datasetRemove')
+        || !prompt || this.prompt.invalid || this.loading()) return;
+    const candidates = this.datasetCandidates();
+    if (candidates === undefined) return;
+    this.contextNotice.set('');
+    const contextVersion = this.contextVersion;
+    this.withAttachments(attachments => {
+      this.pendingDataset.set(null);
+      this.pendingDatasetEdit.set(null);
+      this.pendingDatasetRemoval.set(null);
+      this.post<DatasetRemoval>(
+        `dataset/${screen.id}/remove/extract`, { prompt, candidates, includeProfile: true, attachments },
+        result => {
+          if (!this.sameContext(contextVersion)) return;
+          const entry = candidates.find(candidate => candidate.id === result.entryId);
+          this.pendingDatasetRemoval.set({ ...result, entryLabel: entry?.label ?? `#${result.entryId}` });
+          this.reviewReady();
+        },
+        'The dataset entry to remove could not be identified.',
+      );
+    });
+  }
+
+  applyDatasetRemoval(): void {
+    const screen = this.activeScreen();
+    const pending = this.pendingDatasetRemoval();
+    if (screen?.type !== 'dataset' || !pending || this.loading()) return;
+    this.post<{ saved: number }>(
+      `dataset/${screen.id}/remove/apply`, { entryId: pending.entryId },
+      () => {
+        this.pendingDatasetRemoval.set(null);
+        this.messages.update(messages => [...messages,
+          assistantMessage(`Dataset entry "${pending.entryLabel}" removed.`)]);
+        this.updates.datasetChanged.next(screen.id);
+      },
+      'The dataset entry could not be removed.',
+    );
+  }
+
+  /** Rows on the dataset screen the user can see; undefined when none are loaded yet. */
+  private datasetCandidates(): AssistantDatasetEntry[] | undefined {
+    const screen = this.activeScreen();
+    const entries = screen ? this.updates.datasetContext(screen.id)?.entries ?? [] : [];
+    if (entries.length) return entries.slice(0, 60);
+    this.error.set('The dataset entries are still loading. Try again once they appear.');
+    return undefined;
   }
 
   private post<T>(

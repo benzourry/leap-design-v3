@@ -12,7 +12,11 @@ describe('UserAssistantComponent', () => {
   const events = new Subject<NavigationEnd>();
   const route: { snapshot: { firstChild: { paramMap: ParamMap; queryParamMap?: ParamMap } } } =
     { snapshot: { firstChild: { paramMap: convertToParamMap({ datasetId: '12' }) } } };
-  const router = { events, url: '/run/5/dataset/12' };
+  const router = {
+    events,
+    url: '/run/5/dataset/12',
+    navigateByUrl: jasmine.createSpy('navigateByUrl').and.resolveTo(true),
+  };
   let http: HttpTestingController;
   let viewport: HTMLElement;
 
@@ -25,6 +29,7 @@ describe('UserAssistantComponent', () => {
     viewport.appendChild(dataset);
     document.body.appendChild(viewport);
     router.url = '/run/5/dataset/12';
+    router.navigateByUrl.calls.reset();
     route.snapshot.firstChild = { paramMap: convertToParamMap({ datasetId: '12' }) };
     TestBed.configureTestingModule({
       providers: [
@@ -78,6 +83,140 @@ describe('UserAssistantComponent', () => {
     events.next(new NavigationEnd(3, router.url, router.url));
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.assistant-launcher')).toBeNull();
+  });
+
+  it('searches permitted destinations and requires the user to choose before navigation', () => {
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true,
+      name: 'Helper',
+      capabilities: { resourceSearch: true, resourceNavigate: true },
+      resources: { dataset: [12] },
+    });
+    fixture.detectChanges();
+
+    fixture.componentInstance.opened.set(true);
+    fixture.componentInstance.prompt.setValue('Open the application for Alice');
+    fixture.componentInstance.send();
+    const search = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/navigation/search`);
+    expect(search.request.body.prompt).toBe('Open the application for Alice');
+    search.flush({
+      navigation: true,
+      matches: [{
+        type: 'record',
+        id: 88,
+        label: 'Applications: APP-88',
+        route: '/run/5/form/19/view?entryId=88',
+        description: 'name: Alice',
+      }],
+    });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.pendingNavigation().length).toBe(1);
+    expect(fixture.nativeElement.textContent).toContain('Choose a destination');
+    expect(fixture.nativeElement.textContent).toContain('APP-88');
+    http.expectNone(`${baseApi}/app/5/user-assistant/runtime/chat`);
+    fixture.componentInstance.navigateTo(fixture.componentInstance.pendingNavigation()[0]);
+    expect(router.navigateByUrl).toHaveBeenCalledOnceWith('/run/5/form/19/view?entryId=88');
+  });
+
+  it('shows workflow suggestions and lets the user navigate or use a suggested question', () => {
+    router.navigateByUrl.calls.reset();
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true,
+      name: 'Helper',
+      capabilities: {
+        resourceSearch: false,
+        resourceNavigate: false,
+        workflowSuggest: true,
+        datasetList: true,
+      },
+      resources: { dataset: [12] },
+    });
+    fixture.detectChanges();
+
+    fixture.componentInstance.opened.set(true);
+    fixture.componentInstance.prompt.setValue('What should I do next?');
+    fixture.componentInstance.send();
+    const workflow = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/workflow/suggest`);
+    expect(workflow.request.body.resourceType).toBe('dataset');
+    expect(workflow.request.body.resourceId).toBe(12);
+    workflow.flush({
+      workflow: true,
+      suggestions: [
+        {
+          title: 'Review overdue records',
+          description: 'Open the dataset and filter the status column.',
+          kind: 'navigate',
+          route: '/run/5/dataset/12',
+          prompt: null,
+        },
+        {
+          title: 'Explain the current data',
+          description: 'Ask the assistant to summarize visible records.',
+          kind: 'chat',
+          route: null,
+          prompt: 'Summarize the visible records and highlight items needing attention',
+        },
+      ],
+    });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.pendingWorkflow().length).toBe(2);
+    expect(fixture.nativeElement.textContent).toContain('Suggested next steps');
+    fixture.componentInstance.useWorkflowSuggestion(fixture.componentInstance.pendingWorkflow()[0]);
+    expect(router.navigateByUrl).toHaveBeenCalledOnceWith('/run/5/dataset/12');
+  });
+
+  it('continues normal chat when resource navigation is disabled for the prompt', () => {
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true,
+      name: 'Helper',
+      capabilities: { resourceSearch: true, resourceNavigate: true, datasetList: true },
+      resources: { dataset: [12] },
+    });
+    fixture.componentInstance.opened.set(true);
+    fixture.componentInstance.prompt.setValue('Summarize this page');
+    fixture.componentInstance.send();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/navigation/search`)
+      .flush({ navigation: false, matches: [] });
+    const chat = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/chat`);
+    expect(chat.request.body.prompt).toBe('Summarize this page');
+    chat.flush({ answer: 'Summary' });
+  });
+
+  it('renders and sends chat context on the Start tiles page', () => {
+    route.snapshot.firstChild = { paramMap: convertToParamMap({}) };
+    router.url = '/run/5/start';
+    viewport.innerHTML = '<div id="tiles"><h4>My app</h4><div>Leave requests</div></div>';
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true,
+      name: 'Helper',
+      capabilities: { startRead: true },
+      resources: { start: [5] },
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.assistant-launcher')).not.toBeNull();
+
+    fixture.componentInstance.opened.set(true);
+    fixture.componentInstance.prompt.setValue('What tiles are available?');
+    fixture.componentInstance.send();
+    const chat = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/chat`);
+    expect(chat.request.body.resourceType).toBe('start');
+    expect(chat.request.body.resourceId).toBe(5);
+    expect(chat.request.body.visibleText).toContain('Leave requests');
+    chat.flush({ answer: 'Leave requests is available.' });
   });
 
   it('hides the launcher while the availability payload carries no resource scopes', () => {
@@ -407,6 +546,109 @@ describe('UserAssistantComponent', () => {
     save.flush('Access revoked', { status: 403, statusText: 'Forbidden' });
     expect(component.pendingDataset()?.entries.length).toBe(2);
     expect(component.error()).toBe('Access revoked');
+  });
+
+  it('applies a dataset edit only after the user confirms the visible row', () => {
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true, capabilities: { datasetEdit: true },
+    });
+    const component = fixture.componentInstance;
+    const updates = TestBed.inject(UserAssistantUpdatesService);
+    const unregister = updates.registerDatasetContext(id =>
+      id === 12 ? { datasetId: 12, entries: [{ id: 7, label: 'Alice · North' }] } : null);
+    const refresh = jasmine.createSpy('refresh');
+    const subscription = updates.datasetChanged.subscribe(refresh);
+    component.opened.set(true);
+    component.prompt.setValue('Rename Alice');
+    component.send();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/dataset/12/intent`).flush({ intent: 'edit' });
+    const extract = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/dataset/12/edit/extract`);
+    expect(extract.request.body.candidates).toEqual([{ id: 7, label: 'Alice · North' }]);
+    expect(extract.request.body.includeProfile).toBeTrue();
+    extract.flush({ entryId: 7, data: { name: 'Alicia' } });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Alice · North');
+    expect(fixture.nativeElement.textContent).toContain('Alicia');
+    http.expectNone(`${baseApi}/app/5/user-assistant/runtime/dataset/12/edit/apply`);
+    component.applyDatasetEdit();
+    const apply = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/dataset/12/edit/apply`);
+    expect(apply.request.body).toEqual({ entryId: 7, data: { name: 'Alicia' } });
+    apply.flush({ saved: 1 });
+    expect(component.pendingDatasetEdit()).toBeNull();
+    expect(component.messages().at(-1)?.content).toContain('"Alice · North" updated');
+    expect(refresh).toHaveBeenCalledOnceWith(12);
+    subscription.unsubscribe();
+    unregister();
+  });
+
+  it('removes a visible dataset entry only after explicit confirmation', () => {
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true, capabilities: { datasetRemove: true },
+    });
+    const component = fixture.componentInstance;
+    const updates = TestBed.inject(UserAssistantUpdatesService);
+    const unregister = updates.registerDatasetContext(id =>
+      id === 12 ? { datasetId: 12, entries: [{ id: 7, label: 'Alice' }] } : null);
+    component.opened.set(true);
+    component.prompt.setValue('Remove Alice');
+    component.send();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/dataset/12/intent`).flush({ intent: 'remove' });
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/dataset/12/remove/extract`).flush({ entryId: 7 });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('cannot be undone');
+    http.expectNone(`${baseApi}/app/5/user-assistant/runtime/dataset/12/remove/apply`);
+    component.applyDatasetRemoval();
+    const apply = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/dataset/12/remove/apply`);
+    expect(apply.request.body).toEqual({ entryId: 7 });
+    apply.flush({ removed: 1 });
+    expect(component.pendingDatasetRemoval()).toBeNull();
+    expect(component.messages().at(-1)?.content).toContain('"Alice" removed');
+    unregister();
+  });
+
+  it('refuses to prepare a dataset change without visible rows to reference', () => {
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true, capabilities: { datasetEdit: true },
+    });
+    const component = fixture.componentInstance;
+    component.prompt.setValue('Update the first entry');
+    component.send();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/dataset/12/intent`).flush({ intent: 'edit' });
+    expect(component.error()).toContain('still loading');
+    http.expectNone(`${baseApi}/app/5/user-assistant/runtime/dataset/12/edit/extract`);
+  });
+
+  it('keeps dataset add and remove behind their own capabilities', () => {
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true, capabilities: { datasetEdit: true },
+    });
+    const component = fixture.componentInstance;
+    const updates = TestBed.inject(UserAssistantUpdatesService);
+    const unregister = updates.registerDatasetContext(id =>
+      id === 12 ? { datasetId: 12, entries: [{ id: 7, label: 'Alice' }] } : null);
+    component.prompt.setValue('Add a new entry');
+    component.send();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/dataset/12/intent`).flush({ intent: 'add' });
+    expect(component.error()).toContain('Adding dataset entries is not enabled');
+    http.expectNone(`${baseApi}/app/5/user-assistant/runtime/dataset/12/extract`);
+    component.prompt.setValue('Remove Alice');
+    component.send();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/dataset/12/intent`).flush({ intent: 'remove' });
+    expect(component.pendingDatasetRemoval()).toBeNull();
+    http.expectNone(`${baseApi}/app/5/user-assistant/runtime/dataset/12/remove/extract`);
+    unregister();
   });
 
   it('clears an uncertain dataset save and refreshes instead of offering a duplicate retry', () => {

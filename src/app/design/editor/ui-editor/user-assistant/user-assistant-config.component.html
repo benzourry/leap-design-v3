@@ -4,9 +4,6 @@
   @if (error()) {
     <div class="alert alert-danger" role="alert">{{ error() }}</div>
   }
-  @if (message()) {
-    <div class="alert alert-success" role="status">{{ message() }}</div>
-  }
   @if (loading()) {
     <p role="status">Loading assistant settings...</p>
   } @else if (loaded()) {
@@ -142,7 +139,10 @@
           <h5 class="assistant-about__heading">What it can do</h5>
           <ul class="assistant-about__list">
             <li><strong>Answer questions</strong> using visible screen text, current form values, and compatible dashboard chart data.</li>
+            <li><strong>Answer from Start tiles</strong> using visible navigation groups and tile descriptions when enabled.</li>
             <li><strong>Assist with actions (with your review):</strong> Fill out forms, create dataset drafts for compatible standalone forms, and add, import, edit, or remove lookups.</li>
+            <li><strong>Find and open resources:</strong> Search allowed resources and records, then let the user choose a destination.</li>
+            <li><strong>Suggest next steps:</strong> Recommend read-only workflow steps or questions for the task in front of the user.</li>
           </ul>
         </div>
 

@@ -36,6 +36,15 @@ export interface AssistantLookupContext {
   entries: AssistantLookupEntry[];
 }
 
+export interface AssistantDatasetEntry {
+  id: number;
+  label: string;
+}
+export interface AssistantDatasetContext {
+  datasetId: number;
+  entries: AssistantDatasetEntry[];
+}
+
 export function visibleViewEntry(root: HTMLElement): { text: string; hasEmbeddedResources: boolean } {
   const embeddedSelector = 'app-form, app-view, form-view, app-list, app-screen, app-dashboard, app-lookup';
   let hasEmbeddedResources = false;
@@ -109,6 +118,20 @@ export function visibleFormValues(root: HTMLElement): string {
   return values.join('\n');
 }
 
+export function datasetEntryLabel(
+  entry: { id: number; data?: Record<string, unknown> | null } | null | undefined,
+  codes: string[],
+): string {
+  if (!entry) return 'this entry';
+  const data = entry.data ?? {};
+  const parts = codes
+    .map(code => data[code])
+    .filter(value => value !== null && value !== undefined && String(value).trim() !== '')
+    .slice(0, 3)
+    .map(value => String(value).trim());
+  return parts.length ? parts.join(' · ') : `#${entry.id}`;
+}
+
 export function assistantChartData(
   root: HTMLElement, host: HTMLElement, dashboardId: number | null,
   chart: { title?: string; x?: { pre?: unknown; ecOpt?: unknown } },
@@ -163,6 +186,7 @@ export class UserAssistantUpdatesService {
   private readonly formContextHandlers = new Set<(formId: number, action: string) => AssistantFormContext | null>();
   private readonly chartHandlers = new Set<(root: HTMLElement) => AssistantChartData | null>();
   private readonly lookupContextHandlers = new Set<(lookupId: number) => AssistantLookupContext | null>();
+  private readonly datasetContextHandlers = new Set<(datasetId: number) => AssistantDatasetContext | null>();
 
   registerLookupContext(handler: (lookupId: number) => AssistantLookupContext | null): () => void {
     this.lookupContextHandlers.add(handler);
@@ -174,6 +198,20 @@ export class UserAssistantUpdatesService {
     for (const handler of this.lookupContextHandlers) {
       const context = handler(lookupId);
       if (context?.lookupId === lookupId) return context;
+    }
+    return null;
+  }
+
+  registerDatasetContext(handler: (datasetId: number) => AssistantDatasetContext | null): () => void {
+    this.datasetContextHandlers.add(handler);
+    return () => this.datasetContextHandlers.delete(handler);
+  }
+
+  /** Rows on the dataset page the user is looking at, so edits and removals target visible entries only. */
+  datasetContext(datasetId: number): AssistantDatasetContext | null {
+    for (const handler of this.datasetContextHandlers) {
+      const context = handler(datasetId);
+      if (context?.datasetId === datasetId) return context;
     }
     return null;
   }
