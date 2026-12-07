@@ -637,7 +637,7 @@
                               }
                             }
 
-                            @if (!e.maxChild || entry()?.data[e.code]?.length < e.maxChild) {
+                            @if (!e.maxChild || (entry()?.data[e.code]?.length||0) < e.maxChild) {
                               <div class="card-body px-3">
                                 <button type="button" class="btn btn-round btn-light pe-3" (click)="editChild(editChildTpl, e, {}, true)">
                                   <fa-icon [icon]="['fas','plus']" [fixedWidth]="true"></fa-icon>
