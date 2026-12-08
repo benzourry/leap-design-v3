@@ -278,12 +278,39 @@ export class FormComponent implements OnInit, OnDestroy, ComponentCanDeactivate 
       if (section.type !== 'list' || !Array.isArray(rows)) return;
       rows.forEach(row => this.evalAllSection(row, section));
     });
+    this.runAssistantPostScripts(data, update.data);
     this.evalAll(data);
     this.entry.set({ ...entry, data });
     formControl.form.markAsDirty();
     this.filterTabs();
     this.filterItems();
     return true;
+  }
+
+  /**
+   * Runs the post scripts of the fields the assistant supplied, so an applied value goes through
+   * the same transformation as a typed one. Dataset writes never reach this code.
+   */
+  private runAssistantPostScripts(data: any, proposed: Record<string, unknown>): void {
+    const form = this.form();
+    form.sections?.forEach(section => {
+      const fields = (section.items ?? [])
+        .map((sectionItem: { code: string }) => form.items?.[sectionItem.code])
+        .filter(Boolean);
+      if (section.type === 'list') {
+        const added = Array.isArray(proposed[section.code]) ? proposed[section.code] as any[] : [];
+        const rows = Array.isArray(data[section.code]) ? data[section.code] as any[] : [];
+        rows.filter(row => added.includes(row)).forEach(row => fields.forEach(field => {
+          if (field.post && Object.hasOwn(row, field.code)) this.executeFieldAction(field.post, 'post', row, field, section);
+        }));
+        return;
+      }
+      fields.forEach(field => {
+        if (field.post && Object.hasOwn(proposed, field.code)) {
+          this.executeFieldAction(field.post, 'post', data, field, null);
+        }
+      });
+    });
   }
 
   formInactive = computed(() => {
