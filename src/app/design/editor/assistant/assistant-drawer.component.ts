@@ -1,6 +1,6 @@
 import { TitleCasePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, afterRenderEffect, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { RouterLink } from '@angular/router';
@@ -36,6 +36,7 @@ import {
   AssistantPlanResponse,
 } from './assistant.types';
 import { compileTpl } from '../../../_shared/utils';
+import { atScrollEnd } from '../../../_shared/scroll-end';
 import {
   ASSISTANT_ATTACHMENT_ACCEPT,
   ASSISTANT_ATTACHMENT_TYPES,
@@ -173,9 +174,23 @@ export class AssistantDrawerComponent implements OnInit {
   });
 
   readonly doneCount = computed(() => this.results().filter((r) => r.status === 'done').length);
+  private readonly log = viewChild<ElementRef<HTMLElement>>('log');
+  /** Set by `onLogScroll`, so new content only follows the reader who is already at the end. */
+  private logAtEnd = true;
+  /** Everything that changes the height of the transcript, so the pane can follow its end. */
+  private readonly logContent = computed(() => [
+    this.history(), this.prose(), this.plan(), this.loading(), this.error(),
+    this.omittedHistoryMessages(), this.truncatedHistoryMessages(),
+  ]);
   private lastAppId: number | null = null;
 
   constructor() {
+    // Runs on every streamed delta and reply, once the text is in the DOM.
+    afterRenderEffect(() => {
+      this.logContent();
+      const log = this.log()?.nativeElement;
+      if (log && this.logAtEnd) log.scrollTop = log.scrollHeight;
+    });
     effect(() => {
       const appId = this.appId();
       if (this.lastAppId !== null && this.lastAppId !== appId) {
@@ -549,6 +564,12 @@ export class AssistantDrawerComponent implements OnInit {
     }
   }
 
+  /** Tracks whether the reader is at the end, so a reply only scrolls when they are. */
+  onLogScroll(): void {
+    const log = this.log()?.nativeElement;
+    if (log) this.logAtEnd = atScrollEnd(log);
+  }
+
   compileTpl = compileTpl;
 
   reset() {
@@ -563,6 +584,7 @@ export class AssistantDrawerComponent implements OnInit {
     this.result.set(null);
     this.prose.set('');
     this.error.set('');
+    this.logAtEnd = true;
   }
 
   /** Drops the proposal but keeps the conversation, so the creator can rephrase. */

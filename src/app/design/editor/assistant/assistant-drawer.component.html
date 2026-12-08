@@ -1,6 +1,6 @@
 <aside class="assistant-drawer h-100 d-flex flex-column bg-body text-body" role="region"
   aria-label="Creator Assistant">
-    <div class="assistant-body flex-grow-1 overflow-auto p-2" [class.d-none]="!settings()" aria-live="polite">
+    <div #log class="assistant-body flex-grow-1 overflow-auto p-2" [class.d-none]="!settings()" aria-live="polite" (scroll)="onLogScroll()">
       <div class="assistant-context-chip small text-body-secondary bg-body-tertiary border rounded mb-2">
         {{ contextDescription() }}
       </div>

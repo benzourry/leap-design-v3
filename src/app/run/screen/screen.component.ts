@@ -522,7 +522,7 @@ export class ScreenComponent implements OnInit, OnDestroy {
 
   getEvalContext = (entry: any, data: any, isPassive: boolean = false, additionalParams: any = {}) => {
     const passive = {
-      $app$: this.app,
+      $app$: this.app(),
       $screen$: this.screen,
       $_: entry,$: data,
       $prev$: entry?.prev,

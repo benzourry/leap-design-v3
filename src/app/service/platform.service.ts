@@ -59,4 +59,41 @@ export class PlatformService {
     if (scope) params.scope = scope;
     return this.http.delete<any>(`${this.baseApi}/metatrail/clear`, { params });
   }
+
+  // ==========================================
+  // User Assistant Capability Catalog
+  // ==========================================
+  listUserAssistantCapabilities() {
+    return this.http.get<UserAssistantCapability[]>(`${this.baseApi}/platform/user-assistant/capability`);
+  }
+
+  saveUserAssistantCapability(data: UserAssistantCapability) {
+    return this.http.post<UserAssistantCapability>(`${this.baseApi}/platform/user-assistant/capability`, data);
+  }
+
+  removeUserAssistantCapability(key: string) {
+    return this.http.delete<any>(
+      `${this.baseApi}/platform/user-assistant/capability/${encodeURIComponent(key)}`);
+  }
+}
+
+/** One navigable destination declared by a NAVIGATE capability. */
+export interface UserAssistantCapabilityRoute {
+  resourceType: string;
+  label: string;
+  template: string;
+}
+
+/** A capability catalog row. `builtin` rows are seeded from code and cannot be deleted. */
+export interface UserAssistantCapability {
+  key: string;
+  group: string;
+  label: string;
+  kind: string;
+  resourceTypes: string[];
+  requires: string[];
+  routes: UserAssistantCapabilityRoute[];
+  sortOrder: number;
+  enabled: boolean;
+  builtin?: boolean;
 }

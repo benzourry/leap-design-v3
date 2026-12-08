@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
@@ -10,7 +10,12 @@ import { filter, Subscription } from 'rxjs';
 import { baseApi } from '../../_shared/constant.service';
 import { ASSISTANT_ATTACHMENT_ACCEPT, ASSISTANT_ATTACHMENT_TYPES, assistantAttachmentType } from '../../_shared/assistant-attachment';
 import { atobUTF, compileTpl } from '../../_shared/utils';
+import { atScrollEnd } from '../../_shared/scroll-end';
+import { RunService } from '../_service/run.service';
 import { AssistantDatasetEntry, AssistantFormUpdate, AssistantLookupEntry, UserAssistantUpdatesService, visibleFormValues, visibleViewEntry } from './user-assistant-updates.service';
+
+/** Prefix older catalog rows carried in the template itself; stripped before navigating. */
+const ROUTE_BASE_URL = '$baseUrl$';
 
 type ResourceType = 'form' | 'dataset' | 'dashboard' | 'screen' | 'lookup' | 'start';
 interface ActiveScreen { type: ResourceType; id: number; action: string | null }
@@ -20,6 +25,7 @@ interface Availability {
   enabled: boolean; name: string | null; greeting: string | null;
   capabilities?: Record<string, boolean>; resources?: Record<string, number[]>;
   profileFields?: string[];
+  resourceCapabilities?: Record<string, string[]>;
 }
 interface LookupEntries { importing: boolean; entries: unknown[] }
 export interface LookupChange {
@@ -41,6 +47,8 @@ interface NavigationMatch {
   label: string;
   route: string;
   description: string | null;
+  /** Which destination the catalog route offered, for example "Create a new entry". */
+  destination?: string | null;
 }
 interface NavigationPlan { navigation: boolean; matches: NavigationMatch[] }
 interface WorkflowSuggestion {
@@ -58,9 +66,14 @@ type DatasetIntent = 'add' | 'import' | 'edit' | 'remove' | 'chat';
 const MAX_ATTACHMENTS = 4;
 const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 const MAX_ATTACHMENT_TOTAL_BYTES = 8 * 1024 * 1024;
+/** Longest prompt the chat, form, and dataset endpoints accept; sending stops here. */
 const MAX_PROMPT_LENGTH = 4000;
-/** Capabilities the assistant can use on each kind of screen. */
-const SCREEN_CAPABILITIES: Record<ResourceType, string[]> = {
+/** The textarea accepts more text than can be sent, so a long prompt is editable before it is shortened. */
+const MAX_INPUT_LENGTH = 16000;
+/** Largest screen context kept when a prompt is sent; the backend rejects more. */
+const MAX_CONTEXT_CHARS = 20000;
+/** Fallback capabilities per screen type for servers that do not publish a capability catalog. */
+const DEFAULT_SCREEN_CAPABILITIES: Record<ResourceType, string[]> = {
   form: ['formSummarize', 'formFill', 'formSave', 'formSubmit'],
   dataset: ['datasetList', 'datasetAdd', 'datasetImport', 'datasetEdit', 'datasetRemove'],
   dashboard: ['dashboardSummarize'],
@@ -69,7 +82,7 @@ const SCREEN_CAPABILITIES: Record<ResourceType, string[]> = {
   start: ['startRead'],
 };
 const MESSAGE_CHANGED = 'The message changed while it was being processed. Please send it again.';
-const PROMPT_TOO_LONG = 'Questions must be no longer than 4000 characters.';
+const PROMPT_TOO_LONG = `Questions must be no longer than ${MAX_PROMPT_LENGTH} characters.`;
 const APP_CHANGED = 'The app changed while the response was being generated. Please send your message again.';
 const INTENT_UNKNOWN = 'The assistant could not determine the requested action.';
 const UNCERTAIN_SAVE = 'The save result is uncertain. Refresh the dataset and check it before retrying.';
@@ -167,6 +180,7 @@ export class UserAssistantComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly updates = inject(UserAssistantUpdatesService);
+  private readonly runService = inject(RunService);
 
   readonly availability = signal<Availability | null>(null);
   readonly activeScreen = signal<ActiveScreen | null>(null);
@@ -177,7 +191,7 @@ export class UserAssistantComponent {
   readonly error = signal('');
   readonly contextNotice = signal('');
   readonly messages = signal<Message[]>([]);
-  readonly prompt = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(16000)] });
+  readonly prompt = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(MAX_INPUT_LENGTH)] });
   readonly pendingLookup = signal<LookupEntries | null>(null);
   readonly pendingLookupEdit = signal<PendingLookupChange | null>(null);
   readonly pendingLookupRemoval = signal<PendingLookupRemoval | null>(null);
@@ -188,10 +202,7 @@ export class UserAssistantComponent {
   readonly pendingNavigation = signal<NavigationMatch[]>([]);
   readonly pendingWorkflow = signal<WorkflowSuggestion[]>([]);
   readonly formReviewRows = computed(() => reviewRows(this.pendingForm()?.data));
-  readonly lookupReviewRows = computed(() => {
-    const entries = this.pendingLookup()?.entries ?? [];
-    return entries.flatMap((entry, index) => reviewRows(entry, `Entry ${index + 1}`));
-  });
+  readonly lookupReviewRows = computed(() => entryReviewRows(this.pendingLookup()?.entries));
   readonly lookupEditReviewRows = computed(() => {
     const pending = this.pendingLookupEdit();
     if (!pending) return [];
@@ -209,8 +220,7 @@ export class UserAssistantComponent {
     if (pending.code && pending.code !== pending.entryName) rows.push({ field: 'Code', value: pending.code });
     return rows;
   });
-  readonly datasetReviewRows = computed(() =>
-    (this.pendingDataset()?.entries ?? []).flatMap((entry, index) => reviewRows(entry, `Entry ${index + 1}`)));
+  readonly datasetReviewRows = computed(() => entryReviewRows(this.pendingDataset()?.entries));
   readonly datasetEditReviewRows = computed<ReviewRow[]>(() => {
     const pending = this.pendingDatasetEdit();
     if (!pending) return [];
@@ -220,6 +230,19 @@ export class UserAssistantComponent {
     const pending = this.pendingDatasetRemoval();
     return pending ? [{ field: 'Entry', value: pending.entryLabel }] : [];
   });
+  /** Capabilities the server catalog allows on each screen type. */
+  private readonly screenCapabilities = computed<Partial<Record<ResourceType, string[]>>>(() => {
+    const published = this.availability()?.resourceCapabilities;
+    if (!published) return DEFAULT_SCREEN_CAPABILITIES;
+    const derived: Partial<Record<ResourceType, string[]>> = {};
+    for (const [type, capabilities] of Object.entries(published)) {
+      if (type in DEFAULT_SCREEN_CAPABILITIES) derived[type as ResourceType] = capabilities;
+    }
+    return derived;
+  });
+  /** True when at least one catalog capability is enabled for the given screen type. */
+  readonly lookupActionsEnabled = computed(() =>
+    (this.screenCapabilities()['lookup'] ?? []).some(capability => this.hasCapability(capability)));
   /** True when the assistant is enabled and allowed to work with the screen on display. */
   readonly screenEnabled = computed(() => {
     const availability = this.availability();
@@ -230,7 +253,7 @@ export class UserAssistantComponent {
     if (!screen) return false;
     // Mirrors the server check, so the launcher never shows where a request would be denied.
     const capabilities = availability.capabilities;
-    if (!SCREEN_CAPABILITIES[screen.type].some(capability => capabilities?.[capability])) return false;
+    if (!(this.screenCapabilities()[screen.type] ?? []).some(capability => capabilities?.[capability])) return false;
     return availability.resources?.[screen.type]?.includes(screen.id) ?? false;
   });
   /** True when the assistant can save or submit the form on display. */
@@ -240,17 +263,35 @@ export class UserAssistantComponent {
   readonly attachments = signal<File[]>([]);
   readonly draggingFiles = signal(false);
   readonly maxAttachments = MAX_ATTACHMENTS;
+  readonly maxInputLength = MAX_INPUT_LENGTH;
   readonly attachmentAccept = ASSISTANT_ATTACHMENT_ACCEPT;
   readonly attachmentTypes = ASSISTANT_ATTACHMENT_TYPES;
   readonly paperclip = faPaperclip;
   readonly paperPlane = faPaperPlane;
+  private readonly log = viewChild<ElementRef<HTMLElement>>('log');
+  /** Set by `onLogScroll`, so new content only follows the reader who is already at the end. */
+  private logAtEnd = true;
   private navigationKey = '';
   private chatRequest: Subscription | null = null;
   private closeTimer: ReturnType<typeof setTimeout> | null = null;
   private contextVersion = 0;
   private navigationVersion = 0;
 
+  /** Everything that changes the height of the transcript, so the pane can follow its end. */
+  private readonly logContent = computed(() => [
+    this.messages(), this.loading(), this.error(), this.contextNotice(),
+    this.pendingNavigation(), this.pendingWorkflow(), this.pendingLookup(), this.pendingLookupEdit(),
+    this.pendingLookupRemoval(), this.pendingForm(), this.pendingDataset(), this.pendingDatasetEdit(),
+    this.pendingDatasetRemoval(),
+  ]);
+
   constructor() {
+    // Runs once the new message is in the DOM, so the pane can show the end of the reply.
+    afterRenderEffect(() => {
+      this.logContent();
+      const log = this.log()?.nativeElement;
+      if (log && this.logAtEnd) log.scrollTop = log.scrollHeight;
+    });
     effect(onCleanup => {
       const appId = this.appId();
       this.availability.set(null);
@@ -302,13 +343,9 @@ export class UserAssistantComponent {
   private resetSession(): void {
     this.chatRequest?.unsubscribe();
     this.messages.set([]);
-    this.pendingLookup.set(null);
-    this.pendingLookupEdit.set(null);
-    this.pendingLookupRemoval.set(null);
+    this.clearLookupReviews();
     this.pendingForm.set(null);
-    this.pendingDataset.set(null);
-    this.pendingDatasetEdit.set(null);
-    this.pendingDatasetRemoval.set(null);
+    this.clearDatasetReviews();
     this.pendingNavigation.set([]);
     this.pendingWorkflow.set([]);
     this.attachments.set([]);
@@ -316,6 +353,21 @@ export class UserAssistantComponent {
     this.error.set('');
     this.contextNotice.set('');
     this.loading.set(false);
+    this.logAtEnd = true;
+  }
+
+  /** Drops any lookup proposal waiting for confirmation. */
+  private clearLookupReviews(): void {
+    this.pendingLookup.set(null);
+    this.pendingLookupEdit.set(null);
+    this.pendingLookupRemoval.set(null);
+  }
+
+  /** Drops any dataset proposal waiting for confirmation. */
+  private clearDatasetReviews(): void {
+    this.pendingDataset.set(null);
+    this.pendingDatasetEdit.set(null);
+    this.pendingDatasetRemoval.set(null);
   }
 
   private updateScreen(): void {
@@ -456,17 +508,19 @@ export class UserAssistantComponent {
     const navigationEnabled = this.hasCapability('resourceSearch') && this.hasCapability('resourceNavigate');
     const workflowEnabled = this.hasCapability('workflowSuggest') && !!screen;
     return (!!screen || navigationEnabled || workflowEnabled) && !this.loading() && !this.prompt.invalid && !!this.prompt.value.trim()
-      && (!screen || screen.type !== 'lookup' || this.canUseLookup());
-  }
-
-  private canUseLookup(): boolean {
-    return this.hasCapability('lookupSave') || this.hasCapability('lookupImport')
-      || this.hasCapability('lookupEdit') || this.hasCapability('lookupRemove');
+      && (!screen || screen.type !== 'lookup' || this.lookupActionsEnabled());
   }
 
   private hasDatasetIntent(): boolean {
-    return this.hasCapability('datasetAdd') || this.hasCapability('datasetImport')
-      || this.hasCapability('datasetEdit') || this.hasCapability('datasetRemove');
+    const allowed = this.screenCapabilities()['dataset'] ?? [];
+    return ['datasetAdd', 'datasetImport', 'datasetEdit', 'datasetRemove']
+      .some(capability => allowed.includes(capability) && this.hasCapability(capability));
+  }
+
+  /** Tracks whether the reader is at the end, so a reply only scrolls when they are. */
+  onLogScroll(): void {
+    const log = this.log()?.nativeElement;
+    if (log) this.logAtEnd = atScrollEnd(log);
   }
 
   onKeydown(event: KeyboardEvent): void {
@@ -480,45 +534,121 @@ export class UserAssistantComponent {
     if (!this.canSend()) return;
     const prompt = this.prompt.value.trim();
     this.contextNotice.set('');
+    this.pendingNavigation.set([]);
+    this.sendPrompt(prompt, false);
+  }
+
+  /**
+   * The form on an add or edit screen owns fill, save, and submit requests, so its intent is
+   * resolved before navigation. Otherwise a destination pointing at the form already on display
+   * absorbs a request such as "Fill the form with my info". Chat requests continue to navigation.
+   */
+  private sendPrompt(prompt: string, formIntentResolved: boolean): void {
+    if (!formIntentResolved && this.resolveFormIntent(prompt, () => this.sendPrompt(prompt, true))) return;
+    this.startNavigation(prompt, formIntentResolved);
+  }
+
+  /**
+   * Asks the form on display which action the prompt means. Returns false when the screen cannot
+   * act on it, so the caller sends the prompt elsewhere. `onChat` handles a chat answer.
+   */
+  private resolveFormIntent(prompt: string, onChat: () => void): boolean {
+    const screen = this.activeScreen();
+    if (screen?.type !== 'form' || !this.canUseFormIntent(screen.action)) return false;
+    if (this.promptTooLong()) return true;
+    const entryId = this.currentEntryId(screen.id, screen.action);
+    if (entryId === undefined) return false;
+    this.post<{ intent: FormIntent }>(
+      `form/${screen.id}/intent`,
+      { prompt, action: screen.action, entryId },
+      result => {
+        if (this.promptChanged(prompt)) return;
+        if (result.intent === 'fill') {
+          this.prepareForm();
+        } else if (result.intent === 'save' || result.intent === 'submit') {
+          this.runFormAction(result.intent);
+        } else if (result.intent === 'chat') {
+          onChat();
+        } else {
+          this.error.set(INTENT_UNKNOWN);
+        }
+      },
+      INTENT_UNKNOWN,
+    );
+    return true;
+  }
+
+  private startNavigation(prompt: string, formIntentResolved: boolean): void {
     if (this.hasCapability('resourceSearch') && this.hasCapability('resourceNavigate')) {
       if (this.promptTooLong()) return;
-      this.pendingNavigation.set([]);
       this.post<NavigationPlan>(
         'navigation/search',
         { prompt },
         result => {
-          if (this.prompt.value.trim() !== prompt) {
-            this.error.set(MESSAGE_CHANGED);
-            return;
-          }
+          if (this.promptChanged(prompt)) return;
           if (result.navigation) {
+            const matches = result.matches.filter(match => !this.isCurrentDestination(match));
+            if (result.matches.length && !matches.length) {
+              // Every destination was the screen already on display, so keep working on it.
+              this.continueAfterNavigation(prompt, formIntentResolved);
+              return;
+            }
             this.messages.update(messages => [...messages, { role: 'user', content: prompt }]);
             this.prompt.reset();
-            this.pendingNavigation.set(result.matches);
-            if (!result.matches.length) {
+            this.pendingNavigation.set(matches);
+            if (!matches.length) {
               this.messages.update(messages => [...messages,
                 assistantMessage('No permitted destination matched that request.')]);
             }
             return;
           }
-          this.continueAfterNavigation(prompt);
+          this.continueAfterNavigation(prompt, formIntentResolved);
         },
         'The assistant could not determine a destination.',
       );
       return;
     }
-    this.continueAfterNavigation(prompt);
+    this.continueAfterNavigation(prompt, formIntentResolved);
   }
 
-  private continueAfterNavigation(prompt: string): void {
+  /** A destination that leads back to the current screen or record is not a navigation. */
+  private isCurrentDestination(match: NavigationMatch): boolean {
+    if (!match?.route) return false;
+    const target = this.destinationKey(match.route);
+    return !!target && target === this.destinationKey(this.router.url);
+  }
+
+  /** Screen path plus entry ID, so the same destination compares equal in any URL form. */
+  private destinationKey(url: string): string {
+    const [rawPath, query = ''] = (url ?? '').split('?');
+    const path = rawPath.trim().replace(ROUTE_BASE_URL, '')
+      .replace(/^\/run\/(?:\{appId\}|\d+)(?=\/|$)/, '')
+      .replace(/(.)\/+$/, '$1');
+    const params = new URLSearchParams(query);
+    let entryId: string | null = params.get('entryId');
+    const encoded = params.get('_');
+    if (encoded) {
+      try {
+        const decoded: unknown = JSON.parse(atobUTF(encoded, 'u'));
+        if (decoded && typeof decoded === 'object' && 'entryId' in decoded) {
+          entryId = String(decoded.entryId);
+        }
+      } catch {
+        // Not a runtime parameter; the path alone identifies the destination.
+      }
+    }
+    return entryId ? `${path}#${entryId}` : path;
+  }
+
+  private continueAfterNavigation(prompt: string, formIntentResolved = false): void {
     if (this.hasCapability('workflowSuggest')) {
-      this.suggestWorkflow(prompt);
+      this.suggestWorkflow(prompt, formIntentResolved);
       return;
     }
-    this.continueSend(prompt);
+    this.continueSend(prompt, formIntentResolved);
   }
 
-  private suggestWorkflow(prompt: string): void {
+  private suggestWorkflow(prompt: string, formIntentResolved: boolean): void {
     const screen = this.activeScreen();
     const element = screen
       ? (document.getElementById(`${screen.type}-${screen.id}`)
@@ -534,10 +664,7 @@ export class UserAssistantComponent {
         visibleText,
       },
       result => {
-        if (this.prompt.value.trim() !== prompt) {
-          this.error.set(MESSAGE_CHANGED);
-          return;
-        }
+        if (this.promptChanged(prompt)) return;
         if (result.workflow && result.suggestions.length) {
           this.messages.update(messages => [...messages, { role: 'user', content: prompt }]);
           this.prompt.reset();
@@ -545,13 +672,13 @@ export class UserAssistantComponent {
           this.pendingWorkflow.set(result.suggestions);
           return;
         }
-        this.continueSend(prompt);
+        this.continueSend(prompt, formIntentResolved);
       },
       'The assistant could not suggest next steps.',
     );
   }
 
-  private continueSend(prompt: string): void {
+  private continueSend(prompt: string, formIntentResolved = false): void {
     const screen = this.activeScreen();
     if (screen?.type === 'lookup') {
       if (!this.hasCapability('lookupEdit') && !this.hasCapability('lookupRemove')) {
@@ -563,9 +690,8 @@ export class UserAssistantComponent {
         `lookup/${screen.id}/intent`,
         { prompt },
         result => {
-          if (this.prompt.value.trim() !== prompt) {
-            this.error.set(MESSAGE_CHANGED);
-          } else if (result.intent === 'save' || result.intent === 'import') {
+          if (this.promptChanged(prompt)) return;
+          if (result.intent === 'save' || result.intent === 'import') {
             this.prepareLookup(result.intent === 'import');
           } else if (result.intent === 'edit') {
             this.prepareLookupEdit();
@@ -585,9 +711,8 @@ export class UserAssistantComponent {
         `dataset/${screen.id}/intent`,
         { prompt, importing: !this.hasCapability('datasetAdd') },
         result => {
-          if (this.prompt.value.trim() !== prompt) {
-            this.error.set(MESSAGE_CHANGED);
-          } else if (result.intent === 'chat') {
+          if (this.promptChanged(prompt)) return;
+          if (result.intent === 'chat') {
             this.sendChat();
           } else if (result.intent === 'add' || result.intent === 'import') {
             this.prepareDataset(result.intent === 'import');
@@ -603,44 +728,40 @@ export class UserAssistantComponent {
       );
       return;
     }
-    if (screen?.type === 'form' && this.canUseFormIntent(screen.action)) {
-      if (this.promptTooLong()) return;
-      const entryId = this.currentEntryId(screen.id, screen.action);
-      if (entryId === undefined) return;
-      this.post<{ intent: FormIntent }>(
-        `form/${screen.id}/intent`,
-        { prompt, action: screen.action, entryId },
-        result => {
-          if (this.prompt.value.trim() !== prompt) {
-            this.error.set(MESSAGE_CHANGED);
-          } else if (result.intent === 'fill') {
-            this.prepareForm();
-          } else if (result.intent === 'save' || result.intent === 'submit') {
-            this.runFormAction(result.intent);
-          } else if (result.intent === 'chat') {
-            this.sendChat();
-          } else {
-            this.error.set(INTENT_UNKNOWN);
-          }
-        },
-        INTENT_UNKNOWN,
-      );
-      return;
-    }
+    if (!formIntentResolved && this.resolveFormIntent(prompt, () => this.sendChat())) return;
     this.sendChat();
   }
 
   navigateTo(match: NavigationMatch): void {
     if (!match?.route || this.loading()) return;
     this.pendingNavigation.set([]);
-    void this.router.navigateByUrl(match.route);
+    void this.router.navigateByUrl(this.resolveRoute(match.route));
+  }
+
+  /**
+   * A catalog destination is only the path inside the app (`/form/10/add`), because the backend
+   * cannot tell the designer preview from the published runtime. `$preurl` is `/run/{appId}` in
+   * the preview and empty once published, so the same route works in both. Templates saved by an
+   * earlier version may still carry that prefix, so it is stripped before being applied again.
+   */
+  private resolveRoute(route: string): string {
+    let path = (route ?? '').trim();
+    if (path.startsWith('http')) return path;
+    while (path.startsWith(ROUTE_BASE_URL)) {
+      path = path.slice(ROUTE_BASE_URL.length).trim();
+    }
+    path = path.replace(/^\/run\/(?:\{appId\}|\d+)(?=\/|$)/, '');
+    const preurl = this.runService.$preurl() ?? '';
+    if (!path) return preurl || '/';
+    if (preurl && (path === preurl || path.startsWith(`${preurl}/`))) return path;
+    return `${preurl}${path.startsWith('/') ? path : `/${path}`}`;
   }
 
   useWorkflowSuggestion(suggestion: WorkflowSuggestion): void {
     if (this.loading()) return;
     this.pendingWorkflow.set([]);
     if (suggestion.kind === 'navigate' && suggestion.route) {
-      void this.router.navigateByUrl(suggestion.route);
+      void this.router.navigateByUrl(this.resolveRoute(suggestion.route));
       return;
     }
     if (suggestion.kind === 'chat' && suggestion.prompt) {
@@ -687,8 +808,7 @@ export class UserAssistantComponent {
       } else {
         const entry = visibleViewEntry(currentEntry);
         const content = entry.text ? `Visible current entry:\n${entry.text}` : '';
-        const truncated = '\n[Screen content truncated.]';
-        visibleText = content.length > 20000 ? content.slice(0, 20000 - truncated.length) + truncated : content;
+        visibleText = truncateContext(content, '\n[Screen content truncated.]');
         if (entry.hasEmbeddedResources) {
           this.contextNotice.set('Embedded resources were not included in the entry context.');
         } else if (!entry.text) {
@@ -703,14 +823,12 @@ export class UserAssistantComponent {
         this.contextNotice.set('Dashboard context was not included because no compatible chart data is available.');
       } else {
         const chartText = `Dashboard chart data (up to 100 rows per chart):\n${JSON.stringify(charts)}`;
-        const truncated = '\n[Data truncated; this is not the complete dashboard.]';
-        visibleText = chartText.length > 20000 ? chartText.slice(0, 20000 - truncated.length) + truncated : chartText;
+        visibleText = truncateContext(chartText, '\n[Data truncated; this is not the complete dashboard.]');
       }
     } else {
       const values = screen.type === 'form' ? visibleFormValues(screenElement) : '';
       const content = values ? `Visible form values:\n${values}\n\nScreen text:\n${screenElement.innerText}` : screenElement.innerText;
-      const truncated = '\n[Screen content truncated.]';
-      visibleText = content.length > 20000 ? content.slice(0, 20000 - truncated.length) + truncated : content;
+      visibleText = truncateContext(content, '\n[Screen content truncated.]');
     }
     this.withAttachments(attachments => {
       this.messages.update(messages => [...messages, { role: 'user', content: [
@@ -752,7 +870,7 @@ export class UserAssistantComponent {
     if (screen?.type !== 'form' || !this.hasCapability('formFill')
         || !prompt || this.prompt.invalid || this.loading()) return;
     if (prompt.length > MAX_PROMPT_LENGTH || (action !== 'add' && action !== 'edit')) {
-      this.error.set('Open an add or edit form and enter at most 4000 characters.');
+      this.error.set(`Open an add or edit form and enter at most ${MAX_PROMPT_LENGTH} characters.`);
       return;
     }
     const entryId = this.currentEntryId(screen.id, action);
@@ -820,9 +938,7 @@ export class UserAssistantComponent {
     this.contextNotice.set('');
     const contextVersion = this.contextVersion;
     this.withAttachments(attachments => {
-      this.pendingLookup.set(null);
-      this.pendingLookupEdit.set(null);
-      this.pendingLookupRemoval.set(null);
+      this.clearLookupReviews();
       this.post<LookupEntries>(
         `lookup/${screen.id}/extract`, { prompt, importing, includeProfile: true, attachments },
         result => {
@@ -857,8 +973,7 @@ export class UserAssistantComponent {
     this.contextNotice.set('');
     const contextVersion = this.contextVersion;
     this.withAttachments(attachments => {
-      this.pendingLookupEdit.set(null);
-      this.pendingLookupRemoval.set(null);
+      this.clearLookupReviews();
       this.post<LookupChange>(
         `lookup/${screen.id}/edit/extract`, { prompt, candidates, includeProfile: true, attachments },
         result => {
@@ -899,9 +1014,7 @@ export class UserAssistantComponent {
     this.contextNotice.set('');
     const contextVersion = this.contextVersion;
     this.withAttachments(attachments => {
-      this.pendingLookupRemoval.set(null);
-      this.pendingLookup.set(null);
-      this.pendingLookupEdit.set(null);
+      this.clearLookupReviews();
       this.post<LookupRemoval>(
         `lookup/${screen.id}/remove/extract`, { prompt, candidates, includeProfile: true, attachments },
         result => {
@@ -952,9 +1065,7 @@ export class UserAssistantComponent {
     this.contextNotice.set('');
     const contextVersion = this.contextVersion;
     this.withAttachments(attachments => {
-      this.pendingDataset.set(null);
-      this.pendingDatasetEdit.set(null);
-      this.pendingDatasetRemoval.set(null);
+      this.clearDatasetReviews();
       this.post<DatasetEntries>(
         `dataset/${screen.id}/extract`, { prompt, importing, includeProfile: true, attachments },
         result => {
@@ -997,9 +1108,7 @@ export class UserAssistantComponent {
     this.contextNotice.set('');
     const contextVersion = this.contextVersion;
     this.withAttachments(attachments => {
-      this.pendingDataset.set(null);
-      this.pendingDatasetEdit.set(null);
-      this.pendingDatasetRemoval.set(null);
+      this.clearDatasetReviews();
       this.post<DatasetChange>(
         `dataset/${screen.id}/edit/extract`, { prompt, candidates, includeProfile: true, attachments },
         result => {
@@ -1039,9 +1148,7 @@ export class UserAssistantComponent {
     this.contextNotice.set('');
     const contextVersion = this.contextVersion;
     this.withAttachments(attachments => {
-      this.pendingDataset.set(null);
-      this.pendingDatasetEdit.set(null);
-      this.pendingDatasetRemoval.set(null);
+      this.clearDatasetReviews();
       this.post<DatasetRemoval>(
         `dataset/${screen.id}/remove/extract`, { prompt, candidates, includeProfile: true, attachments },
         result => {
@@ -1112,6 +1219,13 @@ export class UserAssistantComponent {
     return true;
   }
 
+  /** True when the prompt was edited while the request was in flight. */
+  private promptChanged(prompt: string): boolean {
+    if (this.prompt.value.trim() === prompt) return false;
+    this.error.set(MESSAGE_CHANGED);
+    return true;
+  }
+
   private sameContext(contextVersion: number): boolean {
     if (contextVersion === this.contextVersion) return true;
     this.error.set(APP_CHANGED);
@@ -1163,12 +1277,22 @@ function assistantMessage(content: string): Message {
   };
 }
 
+/** Caps screen context sent with a prompt; the note tells the model the text is incomplete. */
+function truncateContext(text: string, note: string): string {
+  return text.length > MAX_CONTEXT_CHARS ? text.slice(0, MAX_CONTEXT_CHARS - note.length) + note : text;
+}
+
 function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 function lookupEntryName(entry: AssistantLookupEntry | undefined, entryId: number): string {
   return entry?.name || entry?.code || `#${entryId}`;
+}
+
+/** One labelled block of review rows per proposed entry. */
+function entryReviewRows(entries: unknown[] | undefined): ReviewRow[] {
+  return (entries ?? []).flatMap((entry, index) => reviewRows(entry, `Entry ${index + 1}`));
 }
 
 function reviewRows(value: unknown, field = ''): ReviewRow[] {

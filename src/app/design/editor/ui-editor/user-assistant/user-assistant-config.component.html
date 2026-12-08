@@ -55,11 +55,14 @@
             <h5 class="mt-4">Customization</h5>
             <div class="mb-3">
               <label for="assistant-profile-fields" class="form-label">User profile fields</label>
-              <input id="assistant-profile-fields" class="form-control" formControlName="profileFields"
-                placeholder="name, email">
-              <div class="form-text">Comma-separated field names from the user's account or identity provider.
-                Only scalar values are shared automatically. Credential-related field names are blocked;
-                select only fields safe to share.</div>
+              <textarea id="assistant-profile-fields" class="form-control" formControlName="profileFields"
+                rows="3" placeholder="name&#10;email"></textarea>
+              <div class="form-text">Comma or newline separated field names from the user's account or identity provider.
+                Names come from the user's attributes object, so the <code>attributes.</code> prefix is optional:
+                <code>departmentName</code>, <code>extra.designation</code> and
+                <code>attributes.extra.designation</code> all work. Arrays are shared as a list of their scalar
+                values. Leave blank to share <code>name</code> and <code>email</code> only. Credential-related
+                field names are blocked; select only fields safe to share.</div>
             </div>
             <div class="mb-3">
               <label for="assistant-name" class="form-label">Name</label>
@@ -82,7 +85,7 @@
                 <button type="button" class="mini-action-btn" (click)="setAllCapabilities(false)">None</button>
               </div>
             </div>
-            @for (group of capabilityGroups; track group.label) {
+            @for (group of capabilityGroups(); track group.label) {
               <fieldset class="assistant-capability-group mb-3">
                 <legend class="fs-6">{{ group.label }}</legend>
                 @for (capability of group.options; track capability.key) {
@@ -102,13 +105,13 @@
               </div>
             </div>
             <p class="small text-body-secondary">Only selected resources can be used by the assistant.</p>
-            @for (type of resourceTypes; track type.key) {
+            @for (type of resourceTypes(); track type.key) {
               <fieldset class="mb-3">
                 <legend class="fs-6">{{ type.label }}</legend>
                 @for (resource of resources()[type.key]; track resource.id) {
                   <div class="form-check">
                     <input class="form-check-input" type="checkbox" [id]="'resource-' + type.key + '-' + resource.id"
-                      [checked]="selectedResources()[type.key].includes(resource.id)"
+                      [checked]="selectedResources()[type.key]?.includes(resource.id)"
                       (change)="setResource(type.key, resource.id, $event)">
                     <label class="form-check-label" [for]="'resource-' + type.key + '-' + resource.id">{{ resource.label }}</label>
                   </div>

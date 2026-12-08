@@ -67,7 +67,7 @@
               <div class="input-group">
                 @if (f.x?.prefix) { <ng-template [ngTemplateOutlet]="prefixTpl"></ng-template> }
                 <input class="form-control smyds" [attr.list]="'datalist-'+uid" [class.is-invalid]="isInvalid"
-                  type="text" [id]="uid" [name]="uid" #formField="ngModel" [(ngModel)]="value"
+                  type="text" [id]="uid" [name]="uid" #formField="ngModel" [(ngModel)]="value" [ngModelOptions]="{standalone: true}"
                   [maxlength]="f.v?.maxlength" (focus)="selectFocused($event)" autocomplete="off" [mask]="f.v?.mask"
                   [dropSpecialCharacters]="f.v?.dropSpecialCharacters" [showMaskTyped]="f.v?.showMaskTyped"
                   [minlength]="f.v?.minlength" [placeholder]="placeholder" [pattern]="f.v?.pattern"
@@ -83,7 +83,7 @@
             @else if (f.subType == 'textarea') {
               <textarea class="form-control smyds" [attr.list]="'datalist-'+uid" [class.is-invalid]="isInvalid" [id]="uid"
                 [mask]="f.v?.mask" [dropSpecialCharacters]="f.v?.dropSpecialCharacters" [showMaskTyped]="f.v?.showMaskTyped"
-                [name]="uid" #formField="ngModel" [(ngModel)]="value"
+                [name]="uid" #formField="ngModel" [(ngModel)]="value" [ngModelOptions]="{standalone: true}"
                 [maxlength]="f.v?.maxlength" (focus)="selectFocused($event)" [minlength]="f.v?.minlength" [placeholder]="placeholder"
                 [pattern]="f.v?.pattern" [rows]="f.v?.rows||3" [required]="f.v?.required"
                 (ngModelChange)="valueChanged($event)" (blur)="valueBlured($event)" [readonly]="f.readOnly"></textarea>
@@ -97,7 +97,7 @@
               <div class="has-float-label smyds" [class.always]="always()" [class.has-value]="!!value" [class.pe-none]="f.readOnly">
                 @defer (prefetch on idle) {
                   <angular-editor class="clean" [config]="editorConfig()" [class.is-invalid]="isInvalid || (m?.touched && isRichLenErr)" [id]="uid"
-                    [name]="uid" #formField="ngModel" [(ngModel)]="value" (ngModelChange)="valueChanged($event)"         
+                    [name]="uid" #formField="ngModel" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" (ngModelChange)="valueChanged($event)"         
                     [required]="f.v?.required" [placeholder]="placeholder">
                   </angular-editor>
                 } @loading {
@@ -112,14 +112,14 @@
               <div class="input-group">
                 @if (f.x?.prefix) { <ng-template [ngTemplateOutlet]="prefixTpl"></ng-template> }
                 <input class="form-control form-control-color smyds" [class.is-invalid]="isInvalid"
-                  type="color" [id]="uid" [name]="uid" #formField="ngModel" [(ngModel)]="value" autocomplete="off" 
+                  type="color" [id]="uid" [name]="uid" #formField="ngModel" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" autocomplete="off" 
                   [placeholder]="placeholder" [required]="f.v?.required" 
                   (ngModelChange)="valueChanged($event)" [readonly]="f.readOnly" />
                 @if (f.x?.suffix) { <ng-template [ngTemplateOutlet]="suffixTpl"></ng-template> }
               </div>
             } @else {
               <input class="form-control form-control-color smyds" [class.is-invalid]="isInvalid"
-                type="color" [id]="uid" [name]="uid" #formField="ngModel" [(ngModel)]="value" autocomplete="off" 
+                type="color" [id]="uid" [name]="uid" #formField="ngModel" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" autocomplete="off" 
                 [placeholder]="placeholder" [required]="f.v?.required" 
                 (ngModelChange)="valueChanged($event)" [readonly]="f.readOnly" />
             }
@@ -129,7 +129,7 @@
             @if (f.subType == 'range') {
               <div class="d-flex align-items-center">
                 <input class="form-range smyds" type="range" [class.is-invalid]="isInvalid" [id]="uid"
-                  [name]="uid" #formField="ngModel" [(ngModel)]="value" [placeholder]="placeholder"
+                  [name]="uid" #formField="ngModel" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" [placeholder]="placeholder"
                   [min]="f.v?.min" [max]="f.v?.max" [required]="f.v?.required" (ngModelChange)="valueChanged($event)" [disabled]="f.readOnly">
                 <div class="ms-2">@if(value!=undefined){ {{value}} }</div>
               </div>
@@ -137,7 +137,7 @@
               <div class="input-group">
                 @if (f.x?.prefix) { <ng-template [ngTemplateOutlet]="prefixTpl"></ng-template> }
                 <input class="form-control smyds" type="number" [class.is-invalid]="isInvalid" [id]="uid"
-                  [name]="uid" #formField="ngModel" [(ngModel)]="value" [placeholder]="placeholder"
+                  [name]="uid" #formField="ngModel" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" [placeholder]="placeholder"
                   [min]="f.v?.min" [max]="f.v?.max" [required]="f.v?.required" (ngModelChange)="valueChanged($event)" [readonly]="f.readOnly" />
                 @if (f.x?.suffix) { <ng-template [ngTemplateOutlet]="suffixTpl"></ng-template> }
               </div>
@@ -152,7 +152,7 @@
                     <div>
                       <ng-template #dtFooter>
                         <div class="d-flex align-items-center justify-content-center p-2 border-top">
-                          <ngb-timepicker name="{{uid}}-time" [(ngModel)]="value" (ngModelChange)="valueChanged($event)"
+                          <ngb-timepicker name="{{uid}}-time" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" (ngModelChange)="valueChanged($event)"
                             [meridian]="f.x?.meridian" [seconds]="f.x?.seconds" [disabled]="f.readOnly"></ngb-timepicker>
                             @if (!f.subType?.includes('inline')){
                               <button type="button" class="btn btn-primary btn-sm ms-3 rounded-pill fw-bold" (click)="d.close()">{{lang()=='ms'?'Tetapkan':'Set'}}</button>
@@ -161,7 +161,7 @@
                       </ng-template>
 
                       <ngb-datepicker class="smyds border-0" [class.is-invalid]="isInvalid" [id]="uid"
-                        [name]="uid" #formField="ngModel" [(ngModel)]="value" [required]="f.v?.required"
+                        [name]="uid" #formField="ngModel" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" [required]="f.v?.required"
                         [minDate]="toNgbDateStruct(f.v?.minDate)" [maxDate]="toNgbDateStruct(f.v?.maxDate)" 
                         [markDisabled]="markDisabledFn()"
                         [footerTemplate]="f.subType === 'datetime-inline' ? dtFooter : null"
@@ -171,14 +171,14 @@
                   } @else {
                     <ng-template #dtFooter>
                       <div class="d-flex align-items-center justify-content-center p-2 border-top">
-                        <ngb-timepicker name="{{uid}}-time" [(ngModel)]="value" (ngModelChange)="valueChanged($event)"
+                        <ngb-timepicker name="{{uid}}-time" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" (ngModelChange)="valueChanged($event)"
                           [meridian]="f.x?.meridian" [seconds]="f.x?.seconds" [disabled]="f.readOnly"></ngb-timepicker>
                         <button type="button" class="btn btn-primary btn-sm ms-3 rounded-pill fw-bold" (click)="d.close()">{{lang()=='ms'?'Tetapkan':'Set'}}</button>
                       </div>
                     </ng-template>
                     <div class="input-group d-flex align-items-center">
                       <input class="form-control smyds" type="text" [class.is-invalid]="isInvalid" [id]="uid"
-                        [name]="uid" #formField="ngModel" [(ngModel)]="value" [placeholder]="placeholder" [required]="f.v?.required"
+                        [name]="uid" #formField="ngModel" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" [placeholder]="placeholder" [required]="f.v?.required"
                         [minDate]="toNgbDateStruct(f?.v?.minDate)" [maxDate]="toNgbDateStruct(f?.v?.maxDate)"
                         [markDisabled]="markDisabledFn()"
                         [autoClose]="f.subType === 'datetime' ? 'outside' : true"
@@ -204,7 +204,7 @@
               }
               @if (['time'].includes(f.subType)) {
                 <div class="col-auto d-flex align-items-center">
-                  <ngb-timepicker class="ms-n2" name="{{uid}}-time" [(ngModel)]="value" (ngModelChange)="valueChanged($event)"
+                  <ngb-timepicker class="ms-n2" name="{{uid}}-time" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" (ngModelChange)="valueChanged($event)"
                     [meridian]="f.x?.meridian" [seconds]="f.x?.seconds" [spinners]="false" [disabled]="f.readOnly"></ngb-timepicker>
                 </div>
               }
@@ -214,7 +214,7 @@
           @case ('checkbox') {
             <div [class.disabled]="f.readOnly">
               <div class="form-check" [class.form-switch]="f.subType == 'switch'">
-                <input type="checkbox" class="form-check-input smyds" [class.is-invalid]="isInvalid || (m?.touched && f?.v?.required && !value)" [(ngModel)]="value" #formField="ngModel"
+                <input type="checkbox" class="form-check-input smyds" [class.is-invalid]="isInvalid || (m?.touched && f?.v?.required && !value)" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" #formField="ngModel"
                   [id]="uid" [name]="uid" [required]="f.v?.required" (ngModelChange)="checkValueChanged($event)">
                 <label class="form-check-label" for="{{uid}}">
                   <!-- @if (f?.v?.required && f.hideLabel) { <span>* </span> }             -->
@@ -269,7 +269,7 @@
                   </button>
                 </div>
               }
-              <input type="hidden" id="{{uid}}-hid" name="{{uid}}-hid" [ngModel]="value" #formField="ngModel" [required]="f?.v?.required">
+              <input type="hidden" id="{{uid}}-hid" name="{{uid}}-hid" [ngModel]="value" [ngModelOptions]="{standalone: true}" #formField="ngModel" [required]="f?.v?.required">
             </div>
           }
 
@@ -279,7 +279,7 @@
                 <div class="input-group">
                   @if (f.x?.prefix) { <ng-template [ngTemplateOutlet]="prefixTpl"></ng-template> }
                   <ng-select class="smyds flex-grow-1" [items]="processedLookupList()" #formField="ngModel" [labelForId]="uid"  [bindLabel]="f.bindLabel"
-                    [virtualScroll]="true" [(ngModel)]="value" (focus)="selectFocused($event)" [name]="uid"
+                    [virtualScroll]="true" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" (focus)="selectFocused($event)" [name]="uid"
                     [required]="f.v?.required" (ngModelChange)="valueChanged($event)"
                     [groupBy]="f.x?.groupBy?selectGroupBy:null" [loading]="loading()"
                     [multiple]="f.subType?.includes('multiple')" [placeholder]="' '" 
@@ -294,7 +294,7 @@
                 </div>
               } @else {
                 <ng-select class="smyds" [items]="processedLookupList()" #formField="ngModel" [labelForId]="uid" [bindLabel]="f.bindLabel"
-                  [virtualScroll]="true" [(ngModel)]="value" (focus)="selectFocused($event)" [name]="uid"
+                  [virtualScroll]="true" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" (focus)="selectFocused($event)" [name]="uid"
                   [required]="f.v?.required" (ngModelChange)="valueChanged($event)"
                   [groupBy]="f.x?.groupBy?selectGroupBy:null" [loading]="loading()"
                   [multiple]="f.subType?.includes('multiple')" [placeholder]="' '" 
@@ -330,7 +330,7 @@
                 <div class="input-group">
                   @if (f.x?.prefix) { <ng-template [ngTemplateOutlet]="prefixTpl"></ng-template> }
                   <ng-select [items]="processedLookupList()" class="smyds flex-grow-1" [class.is-invalid]="isInvalid" #formField="ngModel"
-                    [labelForId]="uid" bindLabel="name" [(ngModel)]="value" (focus)="selectFocused($event)" [name]="uid" 
+                    [labelForId]="uid" bindLabel="name" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" (focus)="selectFocused($event)" [name]="uid" 
                     [virtualScroll]="true" [required]="f.v?.required" [groupBy]="f.x?.groupBy?selectGroupBy:null"
                     [loading]="loading()" [multiple]="f.subType?.includes('multiple')" (change)="valueChanged($event)" 
                     [readonly]="f.readOnly" [addTag]="f.x?.addEntryEnabled?triggerAddAction:null"
@@ -357,7 +357,7 @@
                 </div>
               } @else {
                 <ng-select [items]="processedLookupList()" class="smyds" [class.is-invalid]="isInvalid" #formField="ngModel"
-                  [labelForId]="uid" bindLabel="name" [(ngModel)]="value" (focus)="selectFocused($event)" [name]="uid" 
+                  [labelForId]="uid" bindLabel="name" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" (focus)="selectFocused($event)" [name]="uid" 
                   [virtualScroll]="true" [required]="f.v?.required" [groupBy]="f.x?.groupBy?selectGroupBy:null"
                   [loading]="loading()" [multiple]="f.subType?.includes('multiple')" (change)="valueChanged($event)" 
                   [readonly]="f.readOnly" [addTag]="f.x?.addEntryEnabled?triggerAddAction:null"
@@ -454,7 +454,7 @@
               <div [class.disabled]="f.readOnly">
                 <div role="group" class="d-flex flex-wrap gap-2 mt-1">
                   @for (i of simpleList(); track $index) {
-                    <input type="radio" [name]="uid" #formField="ngModel" [(ngModel)]="value"
+                    <input type="radio" [name]="uid" #formField="ngModel" [(ngModel)]="value" [ngModelOptions]="{standalone: true}"
                       (ngModelChange)="valueChanged(i)" [required]="f.v?.required" [value]="i" class="btn-check smyds"
                       id="{{uid}}-{{$index}}" autocomplete="off" [disabled]="f.readOnly || isDisabled(i)">
                     <label class="btn btn-outline-secondary smyds light toggle-opt m-0" [class.is-invalid]="isInvalid || (m?.touched && f?.v?.required && !value)" 
@@ -471,7 +471,7 @@
                 @for (i of simpleList(); track $index) {
                   <div class="form-check" [class.disabled]="f.readOnly" [class.form-check-inline]="f.x?.inline">
                     <input type="radio" class="form-check-input smyds" [class.is-invalid]="isInvalid || (m?.touched && f?.v?.required && !value)" #formField [value]="i" id="{{uid}}-{{$index}}"
-                      [(ngModel)]="value" [name]="uid" [required]="f.v?.required" (ngModelChange)="valueChanged(i);" />
+                      [(ngModel)]="value" [ngModelOptions]="{standalone: true}" [name]="uid" [required]="f.v?.required" (ngModelChange)="valueChanged(i);" />
                     <label class="form-check-label d-block" for="{{uid}}-{{$index}}">{{i}}</label>
                   </div>
                 }@empty {
@@ -482,7 +482,7 @@
             }
             @if (f.subType=='select') {
               @if(f.options){
-              <ng-select [items]="simpleList()" #formField="ngModel" class="smyds" [labelForId]="uid" [(ngModel)]="value"
+              <ng-select [items]="simpleList()" #formField="ngModel" class="smyds" [labelForId]="uid" [(ngModel)]="value" [ngModelOptions]="{standalone: true}"
                 [loading]="loading()" [groupBy]="f.x?.groupBy?selectGroupBy:null" [virtualScroll]="true" 
                 (change)="valueChanged($event)" (focus)="selectFocused($event)" [name]="uid" [readonly]="f.readOnly" 
                 [required]="f.v?.required" [placeholder]="' '">
@@ -513,7 +513,7 @@
                            [class.is-invalid]="isInvalid" [class.extracting]="extractLoading()" for="{{uid}}">
                       <input type="file" [hidden]="true" #native #formField="ngModel" #fileInput
                         (click)="fileclick(fileInput)" (change)="fileValueChanged($event)" [id]="uid"
-                        [(ngModel)]="file[f.code]" [multiple]="f.subType == 'othermulti'" [name]="uid"
+                        [(ngModel)]="file[f.code]" [ngModelOptions]="{standalone: true}" [multiple]="f.subType == 'othermulti'" [name]="uid"
                         [accept]="f.v?.accept" [required]="!value && f?.v?.required" />
                       
                       @if (!value) {
@@ -549,7 +549,7 @@
                          [class.is-invalid]="isInvalid" [class.extracting]="extractLoading()" for="{{uid}}">
                     <input type="file" [hidden]="true" #native #formField="ngModel" #fileInput
                       (click)="fileclick(fileInput)" (change)="fileValueChanged($event)" [id]="uid"
-                      [(ngModel)]="file[f.code]" [multiple]="f.subType == 'othermulti'" [name]="uid"
+                      [(ngModel)]="file[f.code]" [ngModelOptions]="{standalone: true}" [multiple]="f.subType == 'othermulti'" [name]="uid"
                       [accept]="f.v?.accept" [required]="!value && f?.v?.required" />
                     
                     @if (!value) {
@@ -583,7 +583,7 @@
             @if (['image','imagemulti'].includes(f.subType)) {
               <div [class.disabled]="f.readOnly">
                 <input type="file" [hidden]="true" #native #formField="ngModel" (change)="fileValueChanged($event)"
-                  [id]="uid" [(ngModel)]="file[f.code]" [name]="uid"
+                  [id]="uid" [(ngModel)]="file[f.code]" [ngModelOptions]="{standalone: true}" [name]="uid"
                   [multiple]="f.subType == 'imagemulti'" [required]="!value && f?.v?.required" accept="image/*" />
 
                 @if (!value) {
@@ -619,7 +619,7 @@
                 @if (f.x?.prefix) { <ng-template [ngTemplateOutlet]="prefixTpl"></ng-template> }
                 <input class="form-control smyds" [id]="uid" [name]="uid" type="text"
                   [placeholder]="f.placeholder || 'Not Available'" [value]="value||''" [readonly]="f.readOnly"
-                  (ngModelChange)="valueChanged($event)" #formField="ngModel" [(ngModel)]="value">
+                  (ngModelChange)="valueChanged($event)" #formField="ngModel" [(ngModel)]="value" [ngModelOptions]="{standalone: true}">
                 @if (f.x?.suffix) { <ng-template [ngTemplateOutlet]="suffixTpl"></ng-template> }
               </div>
             } @else if (f.subType=='qr') {
@@ -676,7 +676,7 @@
                   @if (f.x?.prefix) { <ng-template [ngTemplateOutlet]="prefixTpl"></ng-template> }
                   <label class="has-float-label cursor-pointer flex-grow-1 mb-0" for="{{uid}}">
                     <input type="file" [hidden]="true" #formField="ngModel" (change)="qrValueChanged($event)"
-                      [id]="uid" [(ngModel)]="file[f.code]" [name]="uid" [required]="!value && f?.v?.required" accept="image/*" />
+                      [id]="uid" [(ngModel)]="file[f.code]" [ngModelOptions]="{standalone: true}" [name]="uid" [required]="!value && f?.v?.required" accept="image/*" />
                     @if (qrError()) {
                       <div class="form-control smyds text-danger bg-danger-subtle"><fa-icon [icon]="['fas','exclamation-triangle']" [fixedWidth]="true" class="me-2"></fa-icon> {{lang()=='ms'?'Gagal membaca kod QR':'Failed to read QR code'}}</div>
                     } @else {
@@ -692,7 +692,7 @@
               } @else {
                 <label class="has-float-label cursor-pointer mt-1" for="{{uid}}">
                   <input type="file" [hidden]="true" #formField="ngModel" (change)="qrValueChanged($event)"
-                    [id]="uid" [(ngModel)]="file[f.code]" [name]="uid" [required]="!value && f?.v?.required" accept="image/*" />
+                    [id]="uid" [(ngModel)]="file[f.code]" [ngModelOptions]="{standalone: true}" [name]="uid" [required]="!value && f?.v?.required" accept="image/*" />
                   @if (qrError()) {
                     <div class="form-control smyds text-danger bg-danger-subtle"><fa-icon [icon]="['fas','exclamation-triangle']" [fixedWidth]="true" class="me-2"></fa-icon> {{lang()=='ms'?'Gagal membaca kod QR':'Failed to read QR code'}}</div>
                   } @else {
@@ -725,7 +725,7 @@
                 <div [class.disabled]="f.readOnly">
                   <div class="d-flex flex-wrap gap-1" role="group">
                     @for (i of scales(); track $index) {
-                      <input type="radio" [name]="uid" #formField="ngModel" [(ngModel)]="value"
+                      <input type="radio" [name]="uid" #formField="ngModel" [(ngModel)]="value" [ngModelOptions]="{standalone: true}"
                         (ngModelChange)="valueChanged(i)" [required]="f.v?.required" [value]="i" class="btn-check"
                         id="{{uid}}-{{$index}}" autocomplete="off">
                       <label class="btn rounded-circle btn-outline-secondary light d-flex align-items-center justify-content-center m-0 toggle-opt smyds width-38" [class.is-invalid]="isInvalid || (m?.touched && f?.v?.required && !value)" for="{{uid}}-{{$index}}">{{i}}</label>

@@ -1,20 +1,24 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faAngleDown, faInfoCircle } from '@fortawesome/free-solid-svg-icons';
-import { forkJoin, of, switchMap } from 'rxjs';
+import { Observable, forkJoin, of, switchMap } from 'rxjs';
 import { baseApi } from '../../../../_shared/constant.service';
 import { ToastService } from '../../../../_shared/service/toast-service';
+import { AssistantPromptEntityOption, AssistantPromptEntityType } from '../../assistant/assistant.types';
 import { AssistantContextService } from '../../assistant/assistant-context.service';
 
-type ResourceType = 'form' | 'dataset' | 'dashboard' | 'screen' | 'lookup' | 'start';
-type Capability = 'formFill' | 'formSave' | 'formSubmit' | 'formSummarize' | 'datasetList'
-  | 'datasetAdd' | 'datasetImport' | 'datasetEdit' | 'datasetRemove' | 'dashboardSummarize' | 'screenRead'
-  | 'lookupSave' | 'lookupImport'
-  | 'lookupEdit' | 'lookupRemove' | 'resourceSearch' | 'resourceNavigate' | 'workflowSuggest' | 'startRead';
+interface CapabilityDefinition {
+  key: string;
+  group: string;
+  label: string;
+  kind?: string;
+  resourceTypes?: string[];
+  requires?: string[];
+}
 
 interface UserAssistantSettings {
   enabled: boolean;
@@ -23,8 +27,8 @@ interface UserAssistantSettings {
   instructions: string;
   apiBaseUrl: string;
   model: string;
-  capabilities: Record<Capability, boolean>;
-  resources: Record<ResourceType, number[]>;
+  capabilities: Record<string, boolean>;
+  resources: Record<string, number[]>;
   profileFields?: string[];
 }
 
@@ -35,24 +39,22 @@ interface SettingsResponse {
 
 interface CapabilityGroup {
   label: string;
-  options: { key: Capability; label: string }[];
+  options: { key: string; label: string }[];
 }
 
-function emptyCapabilities(): Record<Capability, boolean> {
-  return {
-    formFill: false, formSave: false, formSubmit: false, formSummarize: false,
-    datasetList: false, datasetAdd: false, datasetImport: false,
-    datasetEdit: false, datasetRemove: false,
-    dashboardSummarize: false, screenRead: false, lookupSave: false, lookupImport: false,
-    lookupEdit: false, lookupRemove: false,
-    resourceSearch: false, resourceNavigate: false,
-    workflowSuggest: false,
-    startRead: false,
-  };
+const RESOURCE_LABELS: Record<string, string> = {
+  form: 'Forms', dataset: 'Datasets', dashboard: 'Dashboards',
+  screen: 'Custom screens', lookup: 'Lookups', start: 'Start page',
+};
+const ENTITY_RESOURCE_TYPES = new Set<string>(['form', 'dataset', 'dashboard', 'screen', 'lookup']);
+const DEFAULT_PROFILE_FIELDS = ['name', 'email'];
+
+function capabilityFlags(definitions: CapabilityDefinition[]): Record<string, boolean> {
+  return Object.fromEntries(definitions.map(definition => [definition.key, false]));
 }
 
-function emptyResources(): Record<ResourceType, number[]> {
-  return { form: [], dataset: [], dashboard: [], screen: [], lookup: [], start: [] };
+function emptyResources(types: string[]): Record<string, number[]> {
+  return Object.fromEntries(types.map(type => [type, []]));
 }
 
 @Component({
@@ -80,67 +82,30 @@ export class UserAssistantConfigComponent {
     { name: 'Mistral', url: 'https://api.mistral.ai/v1' },
     { name: 'Google Gemini (OpenAI-compatible)', url: 'https://generativelanguage.googleapis.com/v1beta/openai/' },
   ];
-  readonly capabilityGroups: CapabilityGroup[] = [
-    {
-      label: 'Navigation',
-      options: [
-        { key: 'resourceSearch', label: 'Search allowed resources and records' },
-        { key: 'resourceNavigate', label: 'Navigate to resources and records' },
-      ],
-    },
-    {
-      label: 'Workflows',
-      options: [
-        { key: 'workflowSuggest', label: 'Suggest next steps for completing a task' },
-      ],
-    },
-    {
-      label: 'Forms',
-      options: [
-        { key: 'formFill', label: 'Fill forms' },
-        { key: 'formSave', label: 'Save forms' },
-        { key: 'formSubmit', label: 'Submit forms' },
-        { key: 'formSummarize', label: 'Summarize forms' },
-      ],
-    },
-    {
-      label: 'Datasets',
-      options: [
-        { key: 'datasetList', label: 'List and summarize datasets' },
-        { key: 'datasetAdd', label: 'Add dataset entries' },
-        { key: 'datasetImport', label: 'Import dataset entries' },
-        { key: 'datasetEdit', label: 'Edit dataset entries' },
-        { key: 'datasetRemove', label: 'Remove dataset entries' },
-      ],
-    },
-    {
-      label: 'Dashboards',
-      options: [{ key: 'dashboardSummarize', label: 'Summarize dashboards' }],
-    },
-    {
-      label: 'Custom screens',
-      options: [{ key: 'screenRead', label: 'Read custom screens' }],
-    },
-    {
-      label: 'Start page',
-      options: [{ key: 'startRead', label: 'Read start tiles' }],
-    },
-    {
-      label: 'Lookups',
-      options: [
-        { key: 'lookupSave', label: 'Save lookup entries' },
-        { key: 'lookupImport', label: 'Import lookup entries' },
-        { key: 'lookupEdit', label: 'Edit lookup entries' },
-        { key: 'lookupRemove', label: 'Remove lookup entries' },
-      ],
-    },
-  ];
-  readonly capabilityOptions = this.capabilityGroups.flatMap(group => group.options);
-  readonly resourceTypes: { key: ResourceType; label: string }[] = [
-    { key: 'form', label: 'Forms' }, { key: 'dataset', label: 'Datasets' },
-    { key: 'dashboard', label: 'Dashboards' }, { key: 'screen', label: 'Custom screens' },
-    { key: 'lookup', label: 'Lookups' }, { key: 'start', label: 'Start page' },
-  ];
+  readonly capabilityDefinitions = signal<CapabilityDefinition[]>([]);
+  readonly capabilityGroups = computed<CapabilityGroup[]>(() => {
+    const groups: CapabilityGroup[] = [];
+    for (const definition of this.capabilityDefinitions()) {
+      let group = groups.find(entry => entry.label === definition.group);
+      if (!group) {
+        group = { label: definition.group, options: [] };
+        groups.push(group);
+      }
+      group.options.push({ key: definition.key, label: definition.label });
+    }
+    return groups;
+  });
+  readonly capabilityOptions = computed(() => this.capabilityGroups().flatMap(group => group.options));
+  readonly resourceTypes = computed(() => {
+    const types: string[] = [];
+    for (const definition of this.capabilityDefinitions()) {
+      for (const type of definition.resourceTypes ?? []) {
+        if (!types.includes(type)) types.push(type);
+      }
+    }
+    if (!types.includes('start')) types.push('start');
+    return types.map(key => ({ key, label: RESOURCE_LABELS[key] ?? key }));
+  });
   readonly form = this.fb.group({
     enabled: false,
     name: ['Assistant', [Validators.required, Validators.maxLength(100)]],
@@ -149,13 +114,11 @@ export class UserAssistantConfigComponent {
     apiBaseUrl: '',
     model: '',
     apiKey: '',
-    profileFields: 'name, email',
+    profileFields: DEFAULT_PROFILE_FIELDS.join(', '),
   });
-  readonly capabilities = signal(emptyCapabilities());
-  readonly selectedResources = signal(emptyResources());
-  readonly resources = signal<Record<ResourceType, { id: number; label: string }[]>>({
-    form: [], dataset: [], dashboard: [], screen: [], lookup: [], start: [],
-  });
+  readonly capabilities = signal<Record<string, boolean>>({});
+  readonly selectedResources = signal<Record<string, number[]>>({});
+  readonly resources = signal<Record<string, { id: number; label: string }[]>>({});
   readonly loading = signal(true);
   readonly loaded = signal(false);
   readonly saving = signal(false);
@@ -183,35 +146,48 @@ export class UserAssistantConfigComponent {
         this.loaded.set(false);
         this.error.set('');
         this.form.reset();
-        this.capabilities.set(emptyCapabilities());
-        this.selectedResources.set(emptyResources());
+        this.capabilityDefinitions.set([]);
+        this.capabilities.set({});
+        this.selectedResources.set({});
         this.provider.set('');
         this.models.set([]);
         this.modelsLoading.set(false);
         this.saving.set(false);
         return forkJoin({
           config: this.http.get<SettingsResponse>(this.url()),
-          form: this.context.listPromptEntityOptions(this.appId, 'form'),
-          dataset: this.context.listPromptEntityOptions(this.appId, 'dataset'),
-          dashboard: this.context.listPromptEntityOptions(this.appId, 'dashboard'),
-          screen: this.context.listPromptEntityOptions(this.appId, 'screen'),
-          lookup: this.context.listPromptEntityOptions(this.appId, 'lookup'),
-          start: of([{ id: this.appId, label: 'Start tiles' }]),
-        });
+          catalog: this.http.get<CapabilityDefinition[]>(`${this.url()}/catalog`),
+        }).pipe(
+          switchMap(({ config, catalog }) => {
+            this.capabilityDefinitions.set(catalog);
+            const requests: Record<string, Observable<AssistantPromptEntityOption[]>> = {};
+            for (const { key } of this.resourceTypes()) {
+              requests[key] = ENTITY_RESOURCE_TYPES.has(key)
+                ? this.context.listPromptEntityOptions(this.appId, key as AssistantPromptEntityType)
+                : of(key === 'start' ? [{ id: this.appId, label: 'Start tiles' }] : []);
+            }
+            return forkJoin({ config: of(config), resources: forkJoin(requests) });
+          })
+        );
       }),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: result => {
-        const { config, ...resources } = result;
+        const { config, resources } = result;
         this.resources.set(resources);
         this.apiKeyConfigured.set(config.apiKeyConfigured);
-        if (config.settings) {
-          const savedProvider = this.findProvider(config.settings.apiBaseUrl);
-          const apiBaseUrl = savedProvider?.url ?? config.settings.apiBaseUrl;
-          this.form.patchValue({ ...config.settings, apiBaseUrl, apiKey: '',
-            profileFields: (config.settings.profileFields ?? ['name', 'email']).join(', ') });
-          this.capabilities.set({ ...emptyCapabilities(), ...config.settings.capabilities });
-          this.selectedResources.set({ ...emptyResources(), ...config.settings.resources });
+        const saved = config.settings;
+        const savedCapabilities = saved?.capabilities ?? {};
+        this.capabilities.set(Object.fromEntries(
+          this.capabilityDefinitions().map(definition => [definition.key, savedCapabilities[definition.key] === true])
+        ));
+        this.selectedResources.set(Object.fromEntries(
+          this.resourceTypes().map(({ key }) => [key, saved?.resources?.[key] ?? []])
+        ));
+        if (saved) {
+          const savedProvider = this.findProvider(saved.apiBaseUrl);
+          const apiBaseUrl = savedProvider?.url ?? saved.apiBaseUrl;
+          this.form.patchValue({ ...saved, apiBaseUrl, apiKey: '',
+            profileFields: (saved.profileFields ?? DEFAULT_PROFILE_FIELDS).join(', ') });
           this.provider.set(savedProvider?.url ?? 'custom');
         }
         this.loaded.set(true);
@@ -235,7 +211,7 @@ export class UserAssistantConfigComponent {
     this.models.set([]);
   }
 
-  setCapability(key: Capability, event: Event): void {
+  setCapability(key: string, event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
     this.capabilities.update(current => ({ ...current, [key]: checked }));
   }
@@ -244,15 +220,15 @@ export class UserAssistantConfigComponent {
     this.capabilities.update(current =>
       Object.fromEntries(
         Object.keys(current).map(key => [key, checked])
-      ) as Record<Capability, boolean>
+      )
     );
   }
 
-  setResource(type: ResourceType, id: number, event: Event): void {
+  setResource(type: string, id: number, event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
     this.selectedResources.update(current => ({
       ...current,
-      [type]: checked ? [...current[type], id] : current[type].filter(value => value !== id),
+      [type]: checked ? [...(current[type] ?? []), id] : (current[type] ?? []).filter(value => value !== id),
     }));
   }
 
@@ -262,10 +238,10 @@ export class UserAssistantConfigComponent {
         Object.entries(current).map(([type, selected]) => [
           type,
           checked
-            ? this.resources()[type as ResourceType].map(resource => resource.id)
+            ? (this.resources()[type] ?? []).map(resource => resource.id)
             : [],
         ])
-      ) as Record<ResourceType, number[]>
+      )
     );
   }
 
@@ -311,7 +287,7 @@ export class UserAssistantConfigComponent {
     this.saving.set(true);
     this.error.set('');
     this.http.put<SettingsResponse>(this.url(), {
-      settings: { ...settings, profileFields: [...new Set(profileFields.split(',').map(field => field.trim()).filter(Boolean))],
+      settings: { ...settings, profileFields: [...new Set(profileFields.split(/[\n,]+/).map(field => field.trim()).filter(Boolean))],
         capabilities: this.capabilities(), resources: this.selectedResources() },
       apiKey,
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -319,6 +295,8 @@ export class UserAssistantConfigComponent {
         if (appId !== this.appId) return;
         this.apiKeyConfigured.set(response.apiKeyConfigured);
         this.form.controls.apiKey.setValue('');
+        this.form.controls.profileFields
+          .setValue((response.settings?.profileFields ?? DEFAULT_PROFILE_FIELDS).join(', '));
         this.toastService.show('Assistant settings saved.', { classname: 'bg-success text-light' });
         this.saving.set(false);
       },

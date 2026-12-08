@@ -8,6 +8,7 @@ export const ADMIN_ROUTES: Routes = [
     { path: '', redirectTo: 'home', pathMatch: 'full' },
     { path: 'home', component: AdminHomeComponent },
     { path: 'config', component: AdminConfigComponent },
+    { path: 'user-assistant', loadComponent: () => import('./user-assistant-capability/user-assistant-capability.component').then(mod => mod.UserAssistantCapabilityComponent) },
     { path: 'apps', component: AppListComponent },
     {
       path: 'apps/:appId', component: ConsoleComponent ,

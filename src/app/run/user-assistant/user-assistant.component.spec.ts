@@ -5,6 +5,7 @@ import { ActivatedRoute, convertToParamMap, NavigationEnd, ParamMap, Router } fr
 import { Subject } from 'rxjs';
 import { baseApi } from '../../_shared/constant.service';
 import { btoaUTF } from '../../_shared/utils';
+import { RunService } from '../_service/run.service';
 import { UserAssistantComponent } from './user-assistant.component';
 import { UserAssistantUpdatesService } from './user-assistant-updates.service';
 
@@ -108,7 +109,7 @@ describe('UserAssistantComponent', () => {
         type: 'record',
         id: 88,
         label: 'Applications: APP-88',
-        route: '/run/5/form/19/view?entryId=88',
+        route: '/form/19/view?entryId=88',
         description: 'name: Alice',
       }],
     });
@@ -119,7 +120,7 @@ describe('UserAssistantComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('APP-88');
     http.expectNone(`${baseApi}/app/5/user-assistant/runtime/chat`);
     fixture.componentInstance.navigateTo(fixture.componentInstance.pendingNavigation()[0]);
-    expect(router.navigateByUrl).toHaveBeenCalledOnceWith('/run/5/form/19/view?entryId=88');
+    expect(router.navigateByUrl).toHaveBeenCalledOnceWith('/form/19/view?entryId=88');
   });
 
   it('shows workflow suggestions and lets the user navigate or use a suggested question', () => {
@@ -153,7 +154,7 @@ describe('UserAssistantComponent', () => {
           title: 'Review overdue records',
           description: 'Open the dataset and filter the status column.',
           kind: 'navigate',
-          route: '/run/5/dataset/12',
+          route: '/dataset/12',
           prompt: null,
         },
         {
@@ -170,7 +171,67 @@ describe('UserAssistantComponent', () => {
     expect(fixture.componentInstance.pendingWorkflow().length).toBe(2);
     expect(fixture.nativeElement.textContent).toContain('Suggested next steps');
     fixture.componentInstance.useWorkflowSuggestion(fixture.componentInstance.pendingWorkflow()[0]);
-    expect(router.navigateByUrl).toHaveBeenCalledOnceWith('/run/5/dataset/12');
+    expect(router.navigateByUrl).toHaveBeenCalledOnceWith('/dataset/12');
+  });
+
+  it('adds the runtime prefix of the app to a catalog destination', () => {
+    router.navigateByUrl.calls.reset();
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true,
+      name: 'Helper',
+      capabilities: { resourceNavigate: true },
+      resources: { form: [10] },
+    });
+    fixture.detectChanges();
+
+    const create = {
+      type: 'form', id: 10, label: 'Leave: create', route: '/form/10/add',
+      description: null, destination: 'Create a new entry',
+    };
+
+    const runService = TestBed.inject(RunService);
+    runService.$preurl.set('/run/5');
+    fixture.componentInstance.navigateTo(create);
+    expect(router.navigateByUrl).toHaveBeenCalledOnceWith('/run/5/form/10/add');
+
+    runService.$preurl.set('');
+    fixture.componentInstance.navigateTo(create);
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/form/10/add');
+  });
+
+  it('does not repeat a runtime prefix stored in an older route template', () => {
+    router.navigateByUrl.calls.reset();
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true,
+      name: 'Helper',
+      capabilities: { resourceNavigate: true },
+      resources: { lookup: [6] },
+    });
+    fixture.detectChanges();
+
+    const runService = TestBed.inject(RunService);
+    runService.$preurl.set('/run/3');
+    fixture.componentInstance.navigateTo({
+      type: 'lookup', id: 6, label: 'Leave types', route: '/run/{appId}/lookup/6',
+      description: null, destination: 'Open lookup',
+    });
+    fixture.componentInstance.navigateTo({
+      type: 'lookup', id: 6, label: 'Leave types', route: '/run/3/lookup/6',
+      description: null, destination: 'Open lookup',
+    });
+    fixture.componentInstance.navigateTo({
+      type: 'lookup', id: 6, label: 'Leave types', route: '$baseUrl$/run/{appId}/lookup/6',
+      description: null, destination: 'Open lookup',
+    });
+    expect(router.navigateByUrl.calls.argsFor(0)[0]).toBe('/run/3/lookup/6');
+    expect(router.navigateByUrl.calls.argsFor(1)[0]).toBe('/run/3/lookup/6');
+    expect(router.navigateByUrl.calls.argsFor(2)[0]).toBe('/run/3/lookup/6');
   });
 
   it('continues normal chat when resource navigation is disabled for the prompt', () => {
@@ -190,6 +251,87 @@ describe('UserAssistantComponent', () => {
       .flush({ navigation: false, matches: [] });
     const chat = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/chat`);
     expect(chat.request.body.prompt).toBe('Summarize this page');
+    chat.flush({ answer: 'Summary' });
+  });
+
+  it('fills the open form before offering navigation destinations', () => {
+    route.snapshot.firstChild = { paramMap: convertToParamMap({ formId: '19', action: 'add' }) };
+    router.url = '/run/5/form/19/add';
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true,
+      name: 'Helper',
+      capabilities: { formFill: true, resourceSearch: true, resourceNavigate: true },
+      resources: { form: [19] },
+    });
+    fixture.componentInstance.prompt.setValue('Fill the form with my info');
+    fixture.componentInstance.send();
+    http.expectNone(`${baseApi}/app/5/user-assistant/runtime/navigation/search`);
+    const intent = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/form/19/intent`);
+    expect(intent.request.body).toEqual({ prompt: 'Fill the form with my info', action: 'add', entryId: null });
+    intent.flush({ intent: 'fill' });
+    const extraction = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/form/19/extract`);
+    expect(extraction.request.body.includeProfile).toBeTrue();
+    extraction.flush({ data: { name: 'Alice' } });
+    expect(fixture.componentInstance.pendingForm()?.data).toEqual({ name: 'Alice' });
+  });
+
+  it('searches destinations when the open form has no matching action', () => {
+    route.snapshot.firstChild = { paramMap: convertToParamMap({ formId: '19', action: 'add' }) };
+    router.url = '/run/5/form/19/add';
+    viewport.innerHTML = '<div id="form-19">New entry</div>';
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true,
+      name: 'Helper',
+      capabilities: { formFill: true, resourceSearch: true, resourceNavigate: true },
+      resources: { form: [19] },
+    });
+    fixture.componentInstance.prompt.setValue('Open the leave application for Alice');
+    fixture.componentInstance.send();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/form/19/intent`).flush({ intent: 'chat' });
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/navigation/search`)
+      .flush({ navigation: false, matches: [] });
+    const chat = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/chat`);
+    expect(chat.request.body.prompt).toBe('Open the leave application for Alice');
+    chat.flush({ answer: 'No matching application.' });
+    http.expectNone(`${baseApi}/app/5/user-assistant/runtime/form/19/intent`);
+  });
+
+  it('does not offer the screen already on display as a destination', () => {
+    route.snapshot.firstChild = { paramMap: convertToParamMap({ formId: '19', action: 'view' }) };
+    router.url = '/run/5/form/19/view';
+    viewport.innerHTML = '<div id="form-19">Current entry</div>';
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true,
+      name: 'Helper',
+      capabilities: { resourceSearch: true, resourceNavigate: true },
+      resources: { form: [19] },
+    });
+    fixture.componentInstance.prompt.setValue('Summarize my application');
+    fixture.componentInstance.send();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime/navigation/search`).flush({
+      navigation: true,
+      matches: [{
+        type: 'form',
+        id: 19,
+        label: 'Maklumat Pemohon',
+        route: '/form/19/view',
+        description: null,
+        destination: 'Open form',
+      }],
+    });
+    expect(fixture.componentInstance.pendingNavigation().length).toBe(0);
+    expect(fixture.nativeElement.textContent).not.toContain('Choose a destination');
+    const chat = http.expectOne(`${baseApi}/app/5/user-assistant/runtime/chat`);
+    expect(chat.request.body.prompt).toBe('Summarize my application');
     chat.flush({ answer: 'Summary' });
   });
 
@@ -971,6 +1113,42 @@ describe('UserAssistantComponent', () => {
     fixture.detectChanges();
     const send = fixture.nativeElement.querySelector('.assistant-send-button') as HTMLButtonElement;
     expect(send.disabled).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('Lookup actions are not enabled');
+    fixture.componentInstance.send();
+    http.expectNone(`${baseApi}/app/5/user-assistant/runtime/lookup/23/extract`);
+  });
+
+  it('enables a screen action the catalog adds without a code change', () => {
+    route.snapshot.firstChild = { paramMap: convertToParamMap({ lookupId: '23' }) };
+    router.url = '/run/5/lookup/23';
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true, name: 'Helper', capabilities: { lookupMerge: true },
+      resourceCapabilities: { lookup: ['lookupMerge'] },
+    });
+    fixture.componentInstance.opened.set(true);
+    fixture.componentInstance.prompt.setValue('A: Alice');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.lookupActionsEnabled()).toBeTrue();
+    expect(fixture.nativeElement.textContent).not.toContain('Lookup actions are not enabled');
+  });
+
+  it('treats the published catalog as authoritative for a screen type', () => {
+    route.snapshot.firstChild = { paramMap: convertToParamMap({ lookupId: '23' }) };
+    router.url = '/run/5/lookup/23';
+    const fixture = TestBed.createComponent(UserAssistantComponent);
+    fixture.componentRef.setInput('appId', 5);
+    fixture.detectChanges();
+    http.expectOne(`${baseApi}/app/5/user-assistant/runtime`).flush({
+      enabled: true, name: 'Helper', capabilities: { lookupSave: true, lookupImport: true },
+      resourceCapabilities: { lookup: [] },
+    });
+    fixture.componentInstance.opened.set(true);
+    fixture.componentInstance.prompt.setValue('A: Alice');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.lookupActionsEnabled()).toBeFalse();
     expect(fixture.nativeElement.textContent).toContain('Lookup actions are not enabled');
     fixture.componentInstance.send();
     http.expectNone(`${baseApi}/app/5/user-assistant/runtime/lookup/23/extract`);

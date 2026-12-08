@@ -7,6 +7,19 @@
   </svg>
 </ng-template>
 
+<ng-template #reviewTable let-rows="rows">
+  <div class="table-responsive">
+    <table class="table table-sm table-bordered small assistant-review-table">
+      <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+      <tbody>
+        @for (row of rows; track $index) {
+          <tr><th scope="row">{{ row.field }}</th><td>{{ row.value }}</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</ng-template>
+
 @if (opened() || closing()) {
     <aside id="user-assistant-panel"
       class="assistant-panel position-fixed bottom-0 end-0 m-3 overflow-hidden d-flex flex-column bg-body text-body border rounded-4 shadow-lg print-hide"
@@ -19,20 +32,17 @@
         <button type="button" class="btn-close" (click)="close()"
           aria-label="Close assistant" title="Close assistant"></button>
       </header>
-      <div class="flex-grow-1 overflow-auto p-3" role="log" aria-live="polite">
+      <div #log class="flex-grow-1 overflow-auto p-3" role="log" aria-live="polite" (scroll)="onLogScroll()">
         @if (availability()?.greeting) {
           <p class="assistant-message">{{ availability()?.greeting }}</p>
         }
         <p class="small text-body-secondary">
           Messages and configured profile fields{{ availability()?.profileFields?.length ? ' (' + availability()?.profileFields?.join(', ') + ')' : '' }} are sent to the configured AI provider.
-          Questions also include compatible visible screen text, form values, or dashboard chart data.
         </p>
         @if (activeScreen(); as screen) {
           <p class="small text-body-secondary">Current screen: {{ screen.type }}</p>
         }
-        @if (activeScreen()?.type === 'lookup' && !availability()?.capabilities?.['lookupSave']
-            && !availability()?.capabilities?.['lookupImport'] && !availability()?.capabilities?.['lookupEdit']
-            && !availability()?.capabilities?.['lookupRemove']) {
+        @if (activeScreen()?.type === 'lookup' && !lookupActionsEnabled()) {
           <p class="small text-body-secondary">Lookup actions are not enabled for this assistant.</p>
         }
         @for (message of messages(); track $index) {
@@ -53,6 +63,9 @@
               <button type="button" class="d-block w-100 text-start btn btn-outline-primary btn-sm mb-2"
                 (click)="navigateTo(match)">
                 <strong>{{ match.label }}</strong>
+                @if (match.destination) {
+                  <span class="badge text-bg-light text-body border ms-1">{{ match.destination }}</span>
+                }
                 @if (match.description) {
                   <span class="d-block small text-body-secondary">{{ match.description }}</span>
                 }
@@ -79,16 +92,7 @@
         @if (pendingLookup(); as pending) {
           <div class="border rounded p-2 mb-2">
             <p class="small fw-semibold">Review {{ pending.entries.length }} proposed lookup entries before saving:</p>
-            <div class="table-responsive">
-              <table class="table table-sm table-bordered small assistant-review-table">
-                <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
-                <tbody>
-                  @for (row of lookupReviewRows(); track $index) {
-                    <tr><th scope="row">{{ row.field }}</th><td>{{ row.value }}</td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
+            <ng-container [ngTemplateOutlet]="reviewTable" [ngTemplateOutletContext]="{ rows: lookupReviewRows() }"></ng-container>
             <button type="button" class="btn btn-primary btn-sm me-2" [disabled]="loading()" (click)="saveLookup()">Save entries</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingLookup.set(null)">Discard</button>
           </div>
@@ -96,16 +100,7 @@
         @if (pendingLookupEdit(); as pending) {
           <div class="border rounded p-2 mb-2">
             <p class="small fw-semibold">Review the proposed change to lookup entry "{{ pending.entryName }}". Only the listed fields change:</p>
-            <div class="table-responsive">
-              <table class="table table-sm table-bordered small assistant-review-table">
-                <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
-                <tbody>
-                  @for (row of lookupEditReviewRows(); track $index) {
-                    <tr><th scope="row">{{ row.field }}</th><td>{{ row.value }}</td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
+            <ng-container [ngTemplateOutlet]="reviewTable" [ngTemplateOutletContext]="{ rows: lookupEditReviewRows() }"></ng-container>
             <button type="button" class="btn btn-primary btn-sm me-2" [disabled]="loading()" (click)="applyLookupEdit()">Update entry</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingLookupEdit.set(null)">Discard</button>
           </div>
@@ -113,16 +108,7 @@
         @if (pendingLookupRemoval(); as pending) {
           <div class="border rounded p-2 mb-2">
             <p class="small fw-semibold">Confirm removing this lookup entry. This cannot be undone:</p>
-            <div class="table-responsive">
-              <table class="table table-sm table-bordered small assistant-review-table">
-                <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
-                <tbody>
-                  @for (row of lookupRemovalRows(); track $index) {
-                    <tr><th scope="row">{{ row.field }}</th><td>{{ row.value }}</td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
+            <ng-container [ngTemplateOutlet]="reviewTable" [ngTemplateOutletContext]="{ rows: lookupRemovalRows() }"></ng-container>
             <button type="button" class="btn btn-danger btn-sm me-2" [disabled]="loading()" (click)="applyLookupRemoval()">Remove entry</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingLookupRemoval.set(null)">Discard</button>
           </div>
@@ -130,16 +116,7 @@
         @if (pendingForm(); as pending) {
           <div class="border rounded p-2 mb-2">
             <p class="small fw-semibold">Review proposed form values. Child rows will be added to existing rows. Applying does not save the form.</p>
-            <div class="table-responsive">
-              <table class="table table-sm table-bordered small assistant-review-table">
-                <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
-                <tbody>
-                  @for (row of formReviewRows(); track $index) {
-                    <tr><th scope="row">{{ row.field }}</th><td>{{ row.value }}</td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
+            <ng-container [ngTemplateOutlet]="reviewTable" [ngTemplateOutletContext]="{ rows: formReviewRows() }"></ng-container>
             <button type="button" class="btn btn-primary btn-sm me-2" [disabled]="loading()" (click)="applyForm()">Apply to form</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingForm.set(null)">Discard</button>
           </div>
@@ -147,16 +124,7 @@
         @if (pendingDataset(); as pending) {
           <div class="border rounded p-2 mb-2">
             <p class="small fw-semibold">Review {{ pending.entries.length }} proposed dataset entries. Saving creates drafts, not submissions.</p>
-            <div class="table-responsive">
-              <table class="table table-sm table-bordered small assistant-review-table">
-                <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
-                <tbody>
-                  @for (row of datasetReviewRows(); track $index) {
-                    <tr><th scope="row">{{ row.field }}</th><td>{{ row.value }}</td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
+            <ng-container [ngTemplateOutlet]="reviewTable" [ngTemplateOutletContext]="{ rows: datasetReviewRows() }"></ng-container>
             <button type="button" class="btn btn-primary btn-sm me-2" [disabled]="loading()" (click)="saveDataset()">Save drafts</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingDataset.set(null)">Discard</button>
           </div>
@@ -164,16 +132,7 @@
         @if (pendingDatasetEdit(); as pending) {
           <div class="border rounded p-2 mb-2">
             <p class="small fw-semibold">Review the proposed change to dataset entry "{{ pending.entryLabel }}". Only the listed fields change:</p>
-            <div class="table-responsive">
-              <table class="table table-sm table-bordered small assistant-review-table">
-                <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
-                <tbody>
-                  @for (row of datasetEditReviewRows(); track $index) {
-                    <tr><th scope="row">{{ row.field }}</th><td>{{ row.value }}</td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
+            <ng-container [ngTemplateOutlet]="reviewTable" [ngTemplateOutletContext]="{ rows: datasetEditReviewRows() }"></ng-container>
             <button type="button" class="btn btn-primary btn-sm me-2" [disabled]="loading()" (click)="applyDatasetEdit()">Update entry</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingDatasetEdit.set(null)">Discard</button>
           </div>
@@ -181,16 +140,7 @@
         @if (pendingDatasetRemoval(); as pending) {
           <div class="border rounded p-2 mb-2">
             <p class="small fw-semibold">Confirm removing this dataset entry. This cannot be undone:</p>
-            <div class="table-responsive">
-              <table class="table table-sm table-bordered small assistant-review-table">
-                <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
-                <tbody>
-                  @for (row of datasetRemovalRows(); track $index) {
-                    <tr><th scope="row">{{ row.field }}</th><td>{{ row.value }}</td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
+            <ng-container [ngTemplateOutlet]="reviewTable" [ngTemplateOutletContext]="{ rows: datasetRemovalRows() }"></ng-container>
             <button type="button" class="btn btn-danger btn-sm me-2" [disabled]="loading()" (click)="applyDatasetRemoval()">Remove entry</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="loading()" (click)="pendingDatasetRemoval.set(null)">Discard</button>
           </div>
@@ -201,7 +151,7 @@
           (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDrop($event)">
           <label class="visually-hidden" for="user-assistant-prompt">Message</label>
           <textarea id="user-assistant-prompt" class="assistant-textarea form-control border-0 bg-transparent shadow-none" rows="4"
-            maxlength="16000" [formControl]="prompt" [readOnly]="loading()"
+            [attr.maxlength]="maxInputLength" [formControl]="prompt" [readOnly]="loading()"
             (keydown)="onKeydown($event)" (paste)="onPaste($event)"
             placeholder="Ask a question or describe data"></textarea>
           <input #filePicker class="d-none" type="file" multiple

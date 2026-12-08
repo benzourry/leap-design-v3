@@ -1,0 +1,315 @@
+<div class="position-sticky sticky-top bg-reka" [ngClass]="bgClassName">
+  <div class="limit-width centered d-flex justify-content-between">
+    <div class="home-top-l p-2 ps-3">
+      <img src="assets/icons/logo-w.svg" width="38">
+    </div>
+    <div class="home-top-r pe-2">
+      <div class="d-flex">
+        <a class="top-link py-3 mx-2" routerLink="/design" routerLinkActive="active">MY APP</a>
+        <a class="top-link py-3 mx-2" routerLink="/repo" routerLinkActive="active">REPO</a>
+        @if (user()?.manager){
+        <a class="top-link py-3 mx-2" routerLink="/admin" routerLinkActive="active">ADMIN</a>
+        }
+        <a class="top-link py-3 mx-2" routerLink="/devprofile" routerLinkActive="active">
+          <fa-icon [icon]="['far', 'user']" [fixedWidth]="true"></fa-icon>
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="limit-width centered p-3 p-sm-4 bg-plain text-body">
+  <div class="mb-3">
+    <button class="btn btn-sm btn-outline-secondary rounded-3" routerLink="/admin">
+      <fa-icon [icon]="['fas','arrow-left']"></fa-icon>
+      Home
+    </button>
+  </div>
+
+  @if (!user()?.manager) {
+  <div class="alert alert-info shadow-sm">
+    <strong>Restricted:</strong> the assistant capability catalog can only be managed by platform managers.
+  </div>
+  } @else {
+
+  <div class="alert alert-warning shadow-sm">
+    <strong>Warning:</strong> You are in the platform management area. Please proceed with caution.
+  </div>
+
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+      <h4 class="mb-1">Assistant Capabilities</h4>
+      <div class="small text-body-secondary">
+        Capabilities are the actions the user assistant may perform. They are published to app designers,
+        who grant them per application.
+      </div>
+    </div>
+    <button class="btn btn-primary rounded-3" (click)="newCapability()">
+      <fa-icon [icon]="['fas','plus']" class="me-2"></fa-icon>New capability
+    </button>
+  </div>
+
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <input type="search" class="form-control form-control-sm rounded-pill" style="max-width: 22rem"
+      placeholder="Search capabilities..." [ngModel]="searchText()"
+      (ngModelChange)="searchText.set($event)" [ngModelOptions]="{standalone: true}">
+    <span class="badge text-bg-secondary">{{ capabilities().length }} total</span>
+    <span class="badge text-bg-success">{{ enabledCount() }} enabled</span>
+    <span class="badge text-bg-light text-body border">{{ customCount() }} custom</span>
+  </div>
+
+  @if (error()) {
+  <div class="alert alert-danger shadow-sm d-flex justify-content-between align-items-center">
+    <span>{{ error() }}</span>
+    <button class="btn btn-sm btn-outline-danger rounded-3" (click)="load()">Retry</button>
+  </div>
+  }
+
+  @if (editorOpen()) {
+  <div class="card shadow-sm mb-3">
+    <div class="card-body">
+      <h6 class="card-title mb-3">
+        {{ editingKey() ? 'Edit capability ' + editingKey() : 'New capability' }}
+        @if (editingBuiltin()) {
+        <span class="badge text-bg-light text-body border ms-2">built-in</span>
+        }
+      </h6>
+
+      <form #form="ngForm" (ngSubmit)="save(form)" novalidate>
+        <div class="row g-3">
+          <div class="col-12 col-md-6">
+            <label class="form-label" for="capKey">Key</label>
+            <input id="capKey" name="key" class="form-control font-monospace" required
+              pattern="[A-Za-z][A-Za-z0-9]{1,63}" maxlength="64" autocomplete="off"
+              [readonly]="editingKey() !== null" [(ngModel)]="draft.key" #capKey="ngModel">
+            <div class="form-text">
+              Unique identifier used in app configuration. Cannot be changed once the capability exists.
+            </div>
+            @if (capKey.invalid && capKey.touched) {
+            <div class="text-danger small">
+              Start with a letter, then letters or digits (2-64 characters).
+            </div>
+            }
+          </div>
+
+          <div class="col-12 col-md-6">
+            <label class="form-label" for="capLabel">Label</label>
+            <input id="capLabel" name="label" class="form-control" required maxlength="200"
+              autocomplete="off" [(ngModel)]="draft.label" #capLabel="ngModel">
+            @if (capLabel.invalid && capLabel.touched) {
+            <div class="text-danger small">A label is required.</div>
+            }
+          </div>
+
+          <div class="col-12 col-md-6">
+            <label class="form-label" for="capGroup">Group</label>
+            <input id="capGroup" name="group" class="form-control" required maxlength="64"
+              autocomplete="off" list="capGroups" [(ngModel)]="draft.group" #capGroup="ngModel">
+            <datalist id="capGroups">
+              @for (row of capabilities(); track row.key) {
+              <option [value]="row.group"></option>
+              }
+            </datalist>
+            @if (capGroup.invalid && capGroup.touched) {
+            <div class="text-danger small">A group is required.</div>
+            }
+          </div>
+
+          <div class="col-12 col-md-6">
+            <label class="form-label" for="capKind">Kind</label>
+            <select id="capKind" name="kind" class="form-select" required
+              [disabled]="editingBuiltin()" [(ngModel)]="draft.kind">
+              @for (kind of kinds; track kind) {
+              <option [value]="kind">{{ kind }}</option>
+              }
+            </select>
+            <div class="form-text">
+              READ / NAVIGATE read data, SUGGEST / EXTRACT analyse it, MUTATE / EXECUTE change it.
+              Built-in capabilities keep their kind.
+            </div>
+          </div>
+
+          <div class="col-12 col-md-6">
+            <label class="form-label" for="capResources">Resource types</label>
+            <input id="capResources" name="resourceTypes" class="form-control font-monospace"
+              autocomplete="off" placeholder="form, dataset" [(ngModel)]="draft.resourceTypes">
+            <div class="form-text">
+              Comma separated screen types this capability applies to, for example
+              <code>form</code>, <code>dataset</code>, <code>start</code>.
+            </div>
+          </div>
+
+          <div class="col-12 col-md-6">
+            <label class="form-label" for="capRequires">Requires</label>
+            <input id="capRequires" name="requires" class="form-control font-monospace"
+              autocomplete="off" placeholder="resourceNavigate" [(ngModel)]="draft.requires">
+            <div class="form-text">
+              Comma separated keys that must also be granted. A capability that is still required
+              elsewhere cannot be deleted.
+            </div>
+          </div>
+
+          <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center">
+              <label class="form-label mb-0">Navigation routes</label>
+              <button type="button" class="btn btn-sm btn-outline-secondary rounded-3" (click)="addRoute()">
+                <fa-icon [icon]="['fas','plus']" class="me-1"></fa-icon>Add route
+              </button>
+            </div>
+            <div class="form-text mb-2">
+              Destinations a NAVIGATE capability offers the assistant. A template is the path inside the
+              application, for example <code>/form/&#123;id&#125;/add</code>; the runtime prefix
+              (<code>/run/&#123;appId&#125;</code> in the designer preview, nothing once published) is added
+              automatically. Placeholders <code>&#123;id&#125;</code> and <code>&#123;entryId&#125;</code> are
+              filled in per resource, so a new destination is data, not code.
+            </div>
+            @if (draft.routes.length === 0) {
+            <div class="text-body-secondary small">No route declared - this capability adds no destination.</div>
+            }
+            @for (route of draft.routes; track $index) {
+            <div class="row g-2 align-items-end mb-2">
+              <div class="col-6 col-md-2">
+                <label class="form-label small mb-1" [attr.for]="'capRouteType' + $index">Type</label>
+                <input [id]="'capRouteType' + $index" [name]="'capRouteType' + $index"
+                  class="form-control form-control-sm font-monospace" autocomplete="off"
+                  placeholder="form" [(ngModel)]="route.resourceType">
+              </div>
+              <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" [attr.for]="'capRouteLabel' + $index">Destination</label>
+                <input [id]="'capRouteLabel' + $index" [name]="'capRouteLabel' + $index"
+                  class="form-control form-control-sm" autocomplete="off"
+                  placeholder="Create a new entry" [(ngModel)]="route.label">
+              </div>
+              <div class="col-12 col-md-5">
+                <label class="form-label small mb-1" [attr.for]="'capRouteTemplate' + $index">Template</label>
+                <input [id]="'capRouteTemplate' + $index" [name]="'capRouteTemplate' + $index"
+                  class="form-control form-control-sm font-monospace" autocomplete="off"
+                  placeholder="/form/{id}/add" [(ngModel)]="route.template">
+              </div>
+              <div class="col-12 col-md-2 text-md-end">
+                <button type="button" class="btn btn-sm btn-outline-danger rounded-3"
+                  (click)="removeRoute($index)" [attr.aria-label]="'Remove route ' + $index">
+                  <fa-icon [icon]="['fas','trash']"></fa-icon>
+                </button>
+              </div>
+            </div>
+            }
+          </div>
+
+          <div class="col-6 col-md-3">
+            <label class="form-label" for="capSort">Sort order</label>
+            <input id="capSort" name="sortOrder" type="number" class="form-control" min="0"
+              [(ngModel)]="draft.sortOrder">
+          </div>
+
+          <div class="col-6 col-md-3 d-flex align-items-end">
+            <div class="form-check form-switch mb-2">
+              <input id="capEnabled" name="enabled" type="checkbox" class="form-check-input"
+                [(ngModel)]="draft.enabled">
+              <label class="form-check-label" for="capEnabled">Enabled</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="d-flex gap-2 mt-3">
+          <button type="submit" class="btn btn-primary rounded-3" [disabled]="form.invalid || saving()">
+            <fa-icon [icon]="['fas','save']" class="me-2"></fa-icon>
+            {{ saving() ? 'Saving...' : 'Save' }}
+          </button>
+          <button type="button" class="btn btn-outline-secondary rounded-3" [disabled]="saving()"
+            (click)="cancel()">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  }
+
+  @if (loading()) {
+  <div class="text-body-secondary p-3">
+    <fa-icon [icon]="['fas','spinner']" [spin]="true" class="me-2"></fa-icon>Loading capabilities...
+  </div>
+  } @else if (filtered().length === 0) {
+  <div class="alert alert-light border text-body-secondary">
+    No capability matches the current search.
+  </div>
+  } @else {
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle">
+      <thead>
+        <tr>
+          <th scope="col" style="min-width: 12rem">Key</th>
+          <th scope="col">Group</th>
+          <th scope="col">Label</th>
+          <th scope="col">Kind</th>
+          <th scope="col">Resource types</th>
+          <th scope="col">Requires</th>
+          <th scope="col">Routes</th>
+          <th scope="col" class="text-end">Order</th>
+          <th scope="col" class="text-center">Enabled</th>
+          <th scope="col" class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of filtered(); track row.key) {
+        <tr [ngClass]="{ 'text-body-secondary': !row.enabled }">
+          <td>
+            <span class="font-monospace">{{ row.key }}</span>
+            @if (row.builtin) {
+            <span class="badge text-bg-light text-body border ms-2">built-in</span>
+            }
+          </td>
+          <td>{{ row.group }}</td>
+          <td>{{ row.label }}</td>
+          <td><span class="badge text-bg-secondary">{{ row.kind }}</span></td>
+          <td>
+            @for (type of row.resourceTypes ?? []; track type) {
+            <span class="badge text-bg-light text-body border me-1">{{ type }}</span>
+            }
+          </td>
+          <td>
+            @for (key of row.requires ?? []; track key) {
+            <span class="badge text-bg-light text-body border font-monospace me-1">{{ key }}</span>
+            }
+          </td>
+          <td>
+            @for (route of row.routes ?? []; track route.template) {
+            <span class="badge text-bg-light text-body border me-1" [attr.title]="route.template">
+              {{ route.resourceType }} · {{ route.label }}
+            </span>
+            }
+            @if (!row.routes?.length) {
+            <span class="text-body-secondary small">-</span>
+            }
+          </td>
+          <td class="text-end">{{ row.sortOrder }}</td>
+          <td class="text-center">
+            <div class="form-check form-switch d-inline-block">
+              <input class="form-check-input" type="checkbox" [checked]="row.enabled"
+                [disabled]="saving()" (change)="toggleEnabled(row)"
+                [attr.aria-label]="'Enable ' + row.key">
+            </div>
+          </td>
+          <td class="text-end text-nowrap">
+            <button class="btn btn-sm btn-outline-secondary rounded-3 me-1" (click)="edit(row)"
+              [attr.aria-label]="'Edit ' + row.key">
+              <fa-icon [icon]="['fas','pen']"></fa-icon>
+            </button>
+            <button class="btn btn-sm btn-outline-danger rounded-3" (click)="remove(row)"
+              [disabled]="row.builtin || removing() === row.key"
+              [attr.title]="row.builtin ? 'Built-in capabilities can only be disabled' : null"
+              [attr.aria-label]="'Delete ' + row.key">
+              <fa-icon [icon]="['fas','trash']"></fa-icon>
+            </button>
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="small text-body-secondary mt-2">
+    Built-in capabilities cannot be deleted - the catalog reseeds them on startup. Disable them instead.
+  </div>
+  }
+  }
+</div>
