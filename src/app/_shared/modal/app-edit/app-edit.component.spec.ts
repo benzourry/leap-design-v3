@@ -3,7 +3,7 @@ import { Component, forwardRef, input } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
-import { NgbNavConfig } from '@ng-bootstrap/ng-bootstrap';
+import { NgbModal, NgbModalRef, NgbNavConfig } from '@ng-bootstrap/ng-bootstrap';
 import { of } from 'rxjs';
 import { AppService } from '../../../service/app.service';
 import { PlatformService } from '../../../service/platform.service';
@@ -88,6 +88,8 @@ describe('AppEditComponent', () => {
   });
 
   it('updates layout, sign-in tiles, and live review state', async () => {
+    spyOn(TestBed.inject(NgbModal), 'open')
+      .and.returnValue({ result: Promise.resolve(true) } as NgbModalRef);
     for (const id of ['topnav', 'useGoogle', 'p_corp', 'appXLive']) {
       host.querySelector<HTMLInputElement>(`#${id}`)!.click();
       fixture.detectChanges();
@@ -100,6 +102,63 @@ describe('AppEditComponent', () => {
     expect(data.enabledSignin).toContain('corp');
     expect(fixture.componentInstance.isReviewPending).toBeTrue();
     expect(host.querySelector('.alert-warning')).not.toBeNull();
+  });
+
+  it('asks for review confirmation before switching a dev app to live', async () => {
+    let confirm!: (value: boolean) => void;
+    const openSpy = spyOn(TestBed.inject(NgbModal), 'open')
+      .and.returnValue({ result: new Promise<boolean>(resolve => confirm = resolve) } as NgbModalRef);
+    const component = fixture.componentInstance;
+
+    host.querySelector<HTMLInputElement>('#appXLive')!.click();
+    fixture.detectChanges();
+
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(component._data.live).toBeFalsy();
+    expect(component.isReviewPending).toBeFalse();
+
+    confirm(true);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component._data.live).toBeTrue();
+    expect(component.isReviewPending).toBeTrue();
+    expect(host.querySelector('.alert-warning')).not.toBeNull();
+  });
+
+  it('keeps a dev app unchanged when the review confirmation is dismissed', async () => {
+    spyOn(TestBed.inject(NgbModal), 'open')
+      .and.returnValue({ result: Promise.reject() } as NgbModalRef);
+    const component = fixture.componentInstance;
+
+    host.querySelector<HTMLInputElement>('#appXLive')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component._data.live).toBeFalsy();
+    expect(component.isReviewPending).toBeFalse();
+    expect(host.querySelector('.alert-warning')).toBeNull();
+    expect(host.querySelector<HTMLInputElement>('#appXLive')!.checked).toBeFalse();
+  });
+
+  it('does not ask for review confirmation when turning live off', async () => {
+    fixture.componentRef.setInput('data', {
+      id: 1, title: 'Test', appPath: 'test', layout: 'sidemenu', status: 'local', live: true,
+      reviewStatus: 'approved', x: {}
+    });
+    fixture.componentInstance.ngOnInit();
+    fixture.detectChanges();
+    const openSpy = spyOn(TestBed.inject(NgbModal), 'open');
+    const toggle = host.querySelector<HTMLInputElement>('#appXLive')!;
+    expect(toggle.checked).toBeTrue();
+
+    toggle.click();
+    fixture.detectChanges();
+
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(fixture.componentInstance._data.live).toBeFalse();
+    expect(fixture.componentInstance.isReviewPending).toBeFalse();
   });
 
   it('edits the existing cookie banner setting in Privacy independently of form privacy', async () => {

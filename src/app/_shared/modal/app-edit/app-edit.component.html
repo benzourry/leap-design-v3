@@ -6,7 +6,7 @@
         {{isReviewPending ? 'Review' : (_data.live ? 'Live' : 'Dev')}}
       </span>
       <input class="visually-hidden" type="checkbox" role="switch"
-        [ngModel]="isReviewPending || _data.live" (ngModelChange)="onLiveToggle($event)"
+        [checked]="liveSwitch" (change)="onLiveToggle($any($event.target).checked)"
         name="appXLive" id="appXLive" aria-label="Application live status">
       <label class="app-live-switch rounded-pill shadow-sm d-flex align-items-center m-0 p-1"
         [class.bg-warning]="isReviewPending"
@@ -631,4 +631,29 @@
       </div>
     </div>
   }
+</ng-template>
+
+<ng-template #liveReviewTpl let-c="close" let-d="dismiss">
+  <div class="modal-header">
+    <h5 class="modal-title" id="live-review-title">Request to go Live</h5>
+  </div>
+  <div class="modal-body">
+    <p class="mb-2">
+      Your app will be reviewed by a platform manager before it can go Live.
+    </p>
+    <p class="mb-2 small text-body-secondary">
+      It stays in Dev mode until the review is approved. You can follow the outcome from
+      the app's live status once a decision has been made.
+    </p>
+    <p class="mb-0 small text-body-secondary">
+      <strong>Note:</strong> Dev and Live data are separate; entries do not carry over between modes.
+    </p>
+  </div>
+  <div class="modal-footer justify-content-between">
+    <button type="button" class="btn btn-round" (click)="d()">Cancel</button>
+    <button type="button" class="btn btn-round btn-primary live-review-confirm" (click)="c(true)">
+      <fa-icon [icon]="['fas','paper-plane']" [fixedWidth]="true"></fa-icon>
+      Submit for review
+    </button>
+  </div>
 </ng-template>

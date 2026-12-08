@@ -1,4 +1,4 @@
-import { Component, OnInit, input, model, ChangeDetectorRef, inject, signal, DestroyRef } from '@angular/core';
+import { Component, OnInit, input, model, ChangeDetectorRef, inject, signal, DestroyRef, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AppService } from '../../../service/app.service';
 import { NgbNav, NgbNavItem, NgbNavItemRole, NgbNavLink, NgbNavLinkBase, NgbNavContent, NgbNavOutlet, NgbModal } from '@ng-bootstrap/ng-bootstrap';
@@ -40,6 +40,7 @@ export class AppEditComponent implements OnInit {
   _data: any = {};
   liveReviewRequested = false;
   liveReviewCancelled = false;
+  liveSwitch = false;
   private initiallyLive = false;
   offline = input<boolean>(false);
   initialAppPath: string = "";
@@ -87,10 +88,40 @@ export class AppEditComponent implements OnInit {
 
   appGroups = signal<any[]>([]);
 
+  liveReviewTpl = viewChild('liveReviewTpl');
+
   onLiveToggle(live: boolean) {
-    this._data.live = live;
-    this.liveReviewRequested = live && !this.initiallyLive;
-    this.liveReviewCancelled = !live;
+    this.liveSwitch = live;
+
+    if (!live) {
+      this._data.live = false;
+      this.liveReviewRequested = false;
+      this.liveReviewCancelled = true;
+      return;
+    }
+
+    // Already live or already awaiting review: nothing new to confirm
+    if (this.initiallyLive || this._data.reviewStatus === 'pending') {
+      this.applyLiveReviewRequest();
+      return;
+    }
+
+    this.modalService.open(this.liveReviewTpl()!, { size: 'sm', centered: true, ariaLabelledBy: 'live-review-title' })
+      .result.then(
+        () => this.applyLiveReviewRequest(),
+        () => {
+          this.liveSwitch = false;
+          this.cdr.markForCheck();
+        }
+      );
+  }
+
+  private applyLiveReviewRequest() {
+    this.liveSwitch = true;
+    this._data.live = true;
+    this.liveReviewRequested = !this.initiallyLive;
+    this.liveReviewCancelled = false;
+    this.cdr.markForCheck();
   }
 
   get isReviewPending() {
@@ -106,6 +137,7 @@ export class AppEditComponent implements OnInit {
     this.initiallyLive = this._data.live;
     this.liveReviewRequested = false;
     this.liveReviewCancelled = false;
+    this.liveSwitch = this.isReviewPending || !!this._data.live;
     
     if (!this._data.x) {
       this._data.x = {};
