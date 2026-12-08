@@ -951,6 +951,14 @@ function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function formatErrDate(value: any, lang: string): string {
+  const timestamp = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(timestamp)) return String(value ?? '');
+  const date = new Date(timestamp);
+  if (isNaN(date.valueOf())) return String(value ?? '');
+  return date.toLocaleDateString(lang === 'ms' ? 'ms-MY' : 'en-GB', { year: 'numeric', month: 'short', day: '2-digit' });
+}
+
 export function getFieldErrorMessages(errors: any, field: any, lang: string): string[] {
   if (!errors) return [];
   let errMsgs: string[] = [];
@@ -978,11 +986,20 @@ export function getFieldErrorMessages(errors: any, field: any, lang: string): st
     errMsgs.push(lang === 'ms' ? `mesti di bawah ${maxVal}` : `should be under ${maxVal}`);
   }
   if (errors['maxsize']) {
-    const files = errors['maxsize'].files ? ` (${errors['maxsize'].files})` : '';
-    errMsgs.push(lang === 'ms' ? `saiz melebihi ${field?.v?.max}MB${files}` : `size exceeds ${field?.v?.max}MB${files}`);
+    const maxMb = errors['maxsize'].max ?? field?.v?.max;
+    const files = errors['maxsize'].files ? `: ${errors['maxsize'].files}` : '';
+    errMsgs.push(lang === 'ms' ? `saiz melebihi ${maxMb}MB${files}` : `size exceeds ${maxMb}MB${files}`);
   }
   if (errors['ngbDate']) {
     errMsgs.push(lang === 'ms' ? 'tarikh tidak sah' : 'invalid date');
+  }
+  if (errors['minDate']) {
+    const minDate = formatErrDate(errors['minDate'].minDate ?? field?.v?.minDate, lang);
+    errMsgs.push(lang === 'ms' ? `tidak boleh sebelum ${minDate}` : `should not be before ${minDate}`);
+  }
+  if (errors['maxDate']) {
+    const maxDate = formatErrDate(errors['maxDate'].maxDate ?? field?.v?.maxDate, lang);
+    errMsgs.push(lang === 'ms' ? `tidak boleh selepas ${maxDate}` : `should not be after ${maxDate}`);
   }
   if (errors['imgcls']) {
     errMsgs.push(lang === 'ms' ? `tidak mengandungi '${errors['imgcls'].requiredImg}'` : `doesn't contain '${errors['imgcls'].requiredImg}'`);

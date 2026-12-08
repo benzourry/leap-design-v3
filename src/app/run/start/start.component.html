@@ -78,6 +78,7 @@
           <div class="single-pane section-to-print" style="padding-bottom: 5em;">
             @let data = screen()?.data;
             @let tplContext = {
+              $app$: app(),
               $param$: $param$,
               $this$: _this,
               $user$: user(),

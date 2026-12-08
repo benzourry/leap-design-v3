@@ -547,7 +547,8 @@ export class FormComponent implements OnInit, OnDestroy, ComponentCanDeactivate 
         const match = key.match(/^fn-(\d+)-/);
         if (match) {
           const fieldId = Number(match[1]);
-          const label = this.idToFieldMap[fieldId];
+          const field = this.idToFieldMap[fieldId];
+          const label = field?.label || field?.code;
           if (label) {
             invalidLabels.add(label);
           }

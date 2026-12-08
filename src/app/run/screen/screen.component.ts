@@ -523,7 +523,7 @@ export class ScreenComponent implements OnInit, OnDestroy {
   getEvalContext = (entry: any, data: any, isPassive: boolean = false, additionalParams: any = {}) => {
     const passive = {
       $app$: this.app(),
-      $screen$: this.screen,
+      $screen$: this.screen(),
       $_: entry,$: data,
       $prev$: entry?.prev,
       $user$: this.user(),
@@ -583,7 +583,7 @@ export class ScreenComponent implements OnInit, OnDestroy {
 
   _pre = (entry: any, code: string, bulk: any) => {
     const bindings = this.getEvalContext(entry, entry?.data, true, { 
-      $maps$: this.mapList, 
+      $maps$: this.mapList(), 
       $lookupList$: this.lookup, 
       $bulk$: bulk 
     });
@@ -600,6 +600,9 @@ export class ScreenComponent implements OnInit, OnDestroy {
     .pipe(tap({ next: callback, error: error }), first()));
 
   $digest$ = () => {
+    // markForCheck() also flags ancestor views (appshell is OnPush), so bindings
+    // like `app()?.x?.noframe` on the parent shell are re-evaluated.
+    this.cdr.markForCheck();
     this.cdr.detectChanges()
   }
 

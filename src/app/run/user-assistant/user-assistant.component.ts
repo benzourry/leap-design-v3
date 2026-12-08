@@ -93,40 +93,35 @@ const UNCERTAIN_SAVE = 'The save result is uncertain. Refresh the dataset and ch
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './user-assistant.component.html',
   styles: [`
-    /* Launcher: desktop pill / mobile edge tab. Layout comes from template utilities. */
-    .assistant-launcher { right: 1.25rem; bottom: 1.25rem; z-index: 1050; gap: .55rem;
-      padding: .6rem 1.1rem .6rem .6rem; background: linear-gradient(135deg, #0d6efd, #0747a6);
-      border: 1px solid rgba(255, 255, 255, .22); border-radius: 999px; font-size: .875rem;
+    /* Launcher: icon-only edge button; placement keeps it off bottom-end screen actions. */
+    .assistant-launcher { top: 56%; right: -6px; bottom: auto; z-index: 1050;
+      padding: .6rem; background: linear-gradient(135deg, #0d6efd, #0747a6);
+      border: 1px solid rgba(255, 255, 255, .22); border-right: 0; border-radius: 999px 0 0 999px;
+      font-size: .875rem;
+      transform: translateY(-50%);
       box-shadow: 0 .5rem 1.5rem rgba(7, 71, 166, .32); cursor: pointer;
       -webkit-tap-highlight-color: transparent;
       animation: launcher-in .24s cubic-bezier(.22, 1, .36, 1);
       transition: transform .24s cubic-bezier(.22, 1, .36, 1), box-shadow .24s cubic-bezier(.22, 1, .36, 1); }
-    .assistant-launcher:hover { transform: translateY(-2px); box-shadow: 0 .75rem 1.75rem rgba(7, 71, 166, .4); }
-    .assistant-launcher:active { transform: scale(.97); }
+    .assistant-launcher:hover { transform: translateY(-50%) translateX(-3px); box-shadow: 0 .75rem 1.75rem rgba(7, 71, 166, .4); }
+    .assistant-launcher:active { transform: translateY(-50%) scale(.97); }
     .assistant-launcher:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 3px; }
     :host-context([data-bs-theme="dark"]) .assistant-launcher {
       background: linear-gradient(135deg, #2563eb, #1d4ed8); border-color: rgba(255, 255, 255, .16);
       box-shadow: 0 .5rem 1.625rem rgba(0, 0, 0, .55); }
-    .assistant-edge-grip { display: none; }
     .assistant-icon-wrap { width: 1.5rem; height: 1.5rem; }
     .assistant-icon-wrap .assistant-icon { width: .95rem; height: .95rem; }
     .assistant-status-dot { top: -1px; right: -1px; width: 7px; height: 7px;
       background: #4ade80; border: 1.5px solid #0747a6; }
     :host-context([data-bs-theme="dark"]) .assistant-status-dot { border-color: #1d4ed8; }
-    .assistant-label { white-space: nowrap; }
 
     @media screen and (max-width: 767.98px) {
-      .assistant-launcher { top: 56%; right: -20px; bottom: auto; gap: 0; padding: .7rem .45rem;
-        border-right: 0; border-radius: 16px 0 0 16px; transform: translateY(-50%);
+      .assistant-launcher { padding: .7rem;
         background: linear-gradient(160deg, rgba(13, 110, 253, .94), rgba(7, 71, 166, .96));
         -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-        box-shadow: -4px 6px 20px rgba(7, 71, 166, .28); animation-name: launcher-in-mobile; }
-      .assistant-launcher:hover { transform: translateY(-50%); }
-      .assistant-launcher:active { transform: translateY(-50%) scale(.97); }
-      .assistant-edge-grip { display: block; flex: 0 0 auto; width: 3px; height: 22px;
-        margin-right: .35rem; background: rgba(255, 255, 255, .55); }
+        box-shadow: -4px 6px 20px rgba(7, 71, 166, .28); }
+      .assistant-launcher:hover { transform: translateY(-50%) translateX(-2px); }
       .assistant-icon-wrap { width: 1.65rem; height: 1.65rem; }
-      .assistant-label { display: none; }
     }
 
     /* Panel: fixed placement/margins come from template utilities. */
@@ -166,9 +161,6 @@ const UNCERTAIN_SAVE = 'The save result is uncertain. Refresh the dataset and ch
       to { opacity: 0; transform: translateX(24px) scale(.98); }
     }
     @keyframes launcher-in {
-      from { opacity: 0; transform: scale(.85) translateY(8px); }
-    }
-    @keyframes launcher-in-mobile {
       from { opacity: 0; transform: translateY(-50%) translateX(12px) scale(.92); }
     }
   `]

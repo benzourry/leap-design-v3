@@ -2,7 +2,8 @@
 @let f = field();
 @let m = model();
 @let uid = 'f-'+f.id+'-'+id();
-@let isInvalid = m?.touched && fieldErrors.length > 0;
+@let isTouched = m?.touched || interacted();
+@let isInvalid = isTouched && fieldErrors.length > 0;
 @let placeholder = f.placeholder||' ';
 
 @let isRichLenErr = f.subType === 'richtext' && value && ((f.v?.minlength && rawTextLength < f.v.minlength) || (f.v?.maxlength && rawTextLength > f.v.maxlength));
@@ -28,12 +29,12 @@
 <div class="field-edit form-group position-relative el-{{f.code}}" [ngClass]="f.altClass">
   
   <div [class.mobile-field-surface]="!(f.type === 'btn' || f.type === 'static')"
-       [class.is-invalid]="isInvalid || (m?.touched && isRichLenErr)" 
+       [class.is-invalid]="isInvalid || (isTouched && isRichLenErr)" 
        (click)="onSurfaceClick($event, f)"
        [class.is-disabled]="f.readOnly">
 
   <!-- <div [class.mobile-field-surface]="isSurface"
-      [class.is-invalid]="isInvalid || (m?.touched && isRichLenErr)" 
+      [class.is-invalid]="isInvalid || (isTouched && isRichLenErr)" 
       [class.is-disabled]="f.readOnly">    -->
     
     @if (f?.type !== 'btn' && f?.subType !== 'clearfix' && !f?.hideLabel) {
@@ -96,7 +97,7 @@
             @else if (f.subType == 'richtext') {
               <div class="has-float-label smyds" [class.always]="always()" [class.has-value]="!!value" [class.pe-none]="f.readOnly">
                 @defer (prefetch on idle) {
-                  <angular-editor class="clean" [config]="editorConfig()" [class.is-invalid]="isInvalid || (m?.touched && isRichLenErr)" [id]="uid"
+                  <angular-editor class="clean" [config]="editorConfig()" [class.is-invalid]="isInvalid || (isTouched && isRichLenErr)" [id]="uid"
                     [name]="uid" #formField="ngModel" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" (ngModelChange)="valueChanged($event)"         
                     [required]="f.v?.required" [placeholder]="placeholder">
                   </angular-editor>
@@ -214,7 +215,7 @@
           @case ('checkbox') {
             <div [class.disabled]="f.readOnly">
               <div class="form-check" [class.form-switch]="f.subType == 'switch'">
-                <input type="checkbox" class="form-check-input smyds" [class.is-invalid]="isInvalid || (m?.touched && f?.v?.required && !value)" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" #formField="ngModel"
+                <input type="checkbox" class="form-check-input smyds" [class.is-invalid]="isInvalid || (isTouched && f?.v?.required && !value)" [(ngModel)]="value" [ngModelOptions]="{standalone: true}" #formField="ngModel"
                   [id]="uid" [name]="uid" [required]="f.v?.required" (ngModelChange)="checkValueChanged($event)">
                 <label class="form-check-label" for="{{uid}}">
                   <!-- @if (f?.v?.required && f.hideLabel) { <span>* </span> }             -->
@@ -233,7 +234,7 @@
                     <input type="checkbox" class="smyds btn-check" [name]="uid" (change)="toggleValue(i)" 
                       [required]="f.v?.required" [checked]="checkValue(i)" [value]="i" id="{{uid}}-{{$index}}" 
                       autocomplete="off"[disabled]="f.readOnly || isDisabled(i)">
-                    <label class="btn btn-outline-secondary light text-start toggle-opt m-0" [class.is-invalid]="isInvalid || (m?.touched && m?.invalid) || (m?.touched && f?.v?.required && (!value || value.length === 0))" for="{{uid}}-{{$index}}"
+                    <label class="btn btn-outline-secondary light text-start toggle-opt m-0" [class.is-invalid]="isInvalid || (isTouched && m?.invalid) || (isTouched && f?.v?.required && (!value || value.length === 0))" for="{{uid}}-{{$index}}"
                       [class.active]="checkValue(i)" [class.disabled]="f.readOnly || isDisabled(i)">
                       @if (f?.placeholder) {
                         <div [innerHtml]="compiledLookupMap().get(getLookupMapKey(i)) | safe:'html'"></div>
@@ -247,7 +248,7 @@
                 <div class="mt-1">
                   @for (i of lookupList(); track $index) {
                     <div class="form-check" [class.form-check-inline]="f.x?.inline">
-                      <input type="checkbox" class="form-check-input smyds" [class.is-invalid]="isInvalid || (m?.touched && m?.invalid) || (m?.touched && f?.v?.required && (!value || value.length === 0))" [value]="i" id="{{uid}}-{{i?.code}}"
+                      <input type="checkbox" class="form-check-input smyds" [class.is-invalid]="isInvalid || (isTouched && m?.invalid) || (isTouched && f?.v?.required && (!value || value.length === 0))" [value]="i" id="{{uid}}-{{i?.code}}"
                         [checked]="checkValue(i)" [name]="uid" (change)="toggleValue(i);"
                         [class.disabled]="f.readOnly || isDisabled(i)" />
                       <label class="form-check-label" for="{{uid}}-{{i?.code}}" 
@@ -407,7 +408,7 @@
                     <input type="radio" [name]="uid" #formField [checked]="value?.code === i?.code" 
                       (change)="value=i;valueChanged(i);" [required]="f.v?.required" [value]="i" class="btn-check smyds"
                       id="{{uid}}-{{$index}}" autocomplete="off" [disabled]="f.readOnly || isDisabled(i)" />
-                    <label class="btn btn-outline-secondary smyds light text-start toggle-opt m-0" [class.is-invalid]="isInvalid || (m?.touched && f?.v?.required && !value)" for="{{uid}}-{{$index}}" 
+                    <label class="btn btn-outline-secondary smyds light text-start toggle-opt m-0" [class.is-invalid]="isInvalid || (isTouched && f?.v?.required && !value)" for="{{uid}}-{{$index}}" 
                       [class.active]="value?.code === i?.code"
                       [class.disabled]="f.readOnly || isDisabled(i)">
                       @if (f?.placeholder) {
@@ -422,7 +423,7 @@
                 <div class="mt-1">
                   @for (i of lookupList(); track $index) {
                     <div class="form-check" [class.form-check-inline]="f.x?.inline" [class.disabled]="f.readOnly">
-                      <input type="radio" class="form-check-input smyds" [class.is-invalid]="isInvalid || (m?.touched && f?.v?.required && !value)" #fieldValue [value]="i" id="{{uid}}-{{i?.code}}"
+                      <input type="radio" class="form-check-input smyds" [class.is-invalid]="isInvalid || (isTouched && f?.v?.required && !value)" #fieldValue [value]="i" id="{{uid}}-{{i?.code}}"
                         [checked]="value?.code === i?.code" [name]="uid" [required]="f.v?.required"
                         [class.disabled]="f.readOnly || isDisabled(i)"
                         (change)="value=i;valueChanged(i);" />
@@ -457,7 +458,7 @@
                     <input type="radio" [name]="uid" #formField="ngModel" [(ngModel)]="value" [ngModelOptions]="{standalone: true}"
                       (ngModelChange)="valueChanged(i)" [required]="f.v?.required" [value]="i" class="btn-check smyds"
                       id="{{uid}}-{{$index}}" autocomplete="off" [disabled]="f.readOnly || isDisabled(i)">
-                    <label class="btn btn-outline-secondary smyds light toggle-opt m-0" [class.is-invalid]="isInvalid || (m?.touched && f?.v?.required && !value)" 
+                    <label class="btn btn-outline-secondary smyds light toggle-opt m-0" [class.is-invalid]="isInvalid || (isTouched && f?.v?.required && !value)" 
                       for="{{uid}}-{{$index}}"
                       [class.disabled]="f.readOnly || isDisabled(i)">{{i}}</label>
                   }@empty {
@@ -470,7 +471,7 @@
               <div class="mt-1">
                 @for (i of simpleList(); track $index) {
                   <div class="form-check" [class.disabled]="f.readOnly" [class.form-check-inline]="f.x?.inline">
-                    <input type="radio" class="form-check-input smyds" [class.is-invalid]="isInvalid || (m?.touched && f?.v?.required && !value)" #formField [value]="i" id="{{uid}}-{{$index}}"
+                    <input type="radio" class="form-check-input smyds" [class.is-invalid]="isInvalid || (isTouched && f?.v?.required && !value)" #formField [value]="i" id="{{uid}}-{{$index}}"
                       [(ngModel)]="value" [ngModelOptions]="{standalone: true}" [name]="uid" [required]="f.v?.required" (ngModelChange)="valueChanged(i);" />
                     <label class="form-check-label d-block" for="{{uid}}-{{$index}}">{{i}}</label>
                   </div>
@@ -728,7 +729,7 @@
                       <input type="radio" [name]="uid" #formField="ngModel" [(ngModel)]="value" [ngModelOptions]="{standalone: true}"
                         (ngModelChange)="valueChanged(i)" [required]="f.v?.required" [value]="i" class="btn-check"
                         id="{{uid}}-{{$index}}" autocomplete="off">
-                      <label class="btn rounded-circle btn-outline-secondary light d-flex align-items-center justify-content-center m-0 toggle-opt smyds width-38" [class.is-invalid]="isInvalid || (m?.touched && f?.v?.required && !value)" for="{{uid}}-{{$index}}">{{i}}</label>
+                      <label class="btn rounded-circle btn-outline-secondary light d-flex align-items-center justify-content-center m-0 toggle-opt smyds width-38" [class.is-invalid]="isInvalid || (isTouched && f?.v?.required && !value)" for="{{uid}}-{{$index}}">{{i}}</label>
                     }
                   </div>
                 </div>
@@ -741,7 +742,7 @@
   </div>
 
   <div class="field-sub-text mt-2">
-    @if (m?.touched && (m?.invalid || fieldErrors.length > 0)) {
+    @if (isTouched && fieldErrors.length > 0) {
       @for (err of fieldErrors; track err) {
         <small class="val-text text-danger d-flex align-items-start">
           <fa-icon class="me-2 flex-shrink-0" [icon]="['fas','exclamation-circle']" ></fa-icon> 

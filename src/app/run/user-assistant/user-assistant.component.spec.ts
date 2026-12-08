@@ -65,13 +65,13 @@ describe('UserAssistantComponent', () => {
       resources: { dataset: [12], lookup: [23] },
     });
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.assistant-launcher')?.textContent).toContain('Helper');
+    expect(fixture.nativeElement.querySelector('.assistant-launcher')?.getAttribute('title')).toBe('Helper');
 
     route.snapshot.firstChild = { paramMap: convertToParamMap({ lookupId: '23' }) };
     router.url = '/run/5/lookup/23';
     events.next(new NavigationEnd(1, router.url, router.url));
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.assistant-launcher')?.textContent).toContain('Helper');
+    expect(fixture.nativeElement.querySelector('.assistant-launcher')?.getAttribute('title')).toBe('Helper');
 
     route.snapshot.firstChild = { paramMap: convertToParamMap({ lookupId: '24' }) };
     router.url = '/run/5/lookup/24';

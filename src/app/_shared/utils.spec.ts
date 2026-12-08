@@ -1,4 +1,35 @@
-import { compileTpl, getMermaidTheme } from './utils';
+import { compileTpl, getFieldErrorMessages, getMermaidTheme } from './utils';
+
+describe('getFieldErrorMessages date range errors', () => {
+  const field = { label: 'Date', v: {} };
+
+  it('describes the minDate limit using the configured date', () => {
+    const minDate = new Date(2024, 5, 15).getTime();
+
+    const messages = getFieldErrorMessages({ minDate: { minDate } }, field, 'en');
+
+    expect(messages.length).toBe(1);
+    expect(messages[0]).toContain('should not be before');
+    expect(messages[0]).toContain('2024');
+  });
+
+  it('describes the maxDate limit in Malay when the language is ms', () => {
+    const maxDate = new Date(2024, 5, 15).getTime();
+
+    const messages = getFieldErrorMessages({ maxDate: { maxDate } }, field, 'ms');
+
+    expect(messages.length).toBe(1);
+    expect(messages[0]).toContain('tidak boleh selepas');
+  });
+
+  it('falls back to the configured field limit when the error carries no value', () => {
+    const maxDate = new Date(2024, 5, 15).getTime();
+
+    const messages = getFieldErrorMessages({ maxDate: true }, { label: 'Date', v: { maxDate } }, 'en');
+
+    expect(messages[0]).toContain('2024');
+  });
+});
 
 describe('Markdown rendering', () => {
   it('renders Mermaid fences with four spaces of shared indentation', () => {

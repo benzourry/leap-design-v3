@@ -309,9 +309,9 @@
                                           (fileValueChange)="onUpload($event, data, field, section, index, index_child)" 
                                           (fileValueClear)="onFileClear($event, data, field, section, index, index_child)" 
                                           [imgclsVal]="imgclsVal[field.code + (index ?? '')]" [required]="field?.v?.required" 
-                                          [maxlength]="field?.v?.maxlength" 
+                                          [maxlength]="field?.subType === 'richtext' ? null : field?.v?.maxlength" 
                                           (selectFocus)="getLookup(field.code, field.dataSourceInit, data)" 
-                                          [data]="compileData" [minlength]="field?.v?.minlength" [pattern]="field?.v?.pattern" 
+                                          [data]="compileData" [minlength]="field?.subType === 'richtext' ? null : field?.v?.minlength" [pattern]="field?.v?.pattern" 
                                           [defaultValue]="defaultValue"></field-edit>
                                         @if (field.type == 'file' && field.v?.imgcls && !imgclsVal[field.code + (index ?? '')]) { <input type="hidden" name="fn-{{field.id}}-{{index}}-hid-imgcls" [(ngModel)]="imgclsModel[field.code + (index ?? '')]" [required]="true"> }
                                       }
@@ -575,9 +575,9 @@
                                                     (fileValueChange)="onUpload($event, data, field, section, index, index_child)" 
                                                     (fileValueClear)="onFileClear($event, data, field, section, index, index_child)" 
                                                     [imgclsVal]="imgclsVal[field.code + (index ?? '')]" 
-                                                    [required]="field?.v?.required" [maxlength]="field?.v?.maxlength" 
+                                                    [required]="field?.v?.required" [maxlength]="field?.subType === 'richtext' ? null : field?.v?.maxlength" 
                                                     (selectFocus)="getLookup(field.code, field.dataSourceInit, data)" [data]="compileData" 
-                                                    [minlength]="field?.v?.minlength" [pattern]="field?.v?.pattern" 
+                                                    [minlength]="field?.subType === 'richtext' ? null : field?.v?.minlength" [pattern]="field?.v?.pattern" 
                                                     [defaultValue]="defaultValue"></field-edit>
                                                   @if (field.type == 'file' && field.v?.imgcls && !imgclsVal[field.code + (index ?? '')]) { 
                                                     <input type="hidden" [name]="'fn-' + field.id + '-' + index_child + '-hid-imgcls'"
@@ -881,9 +881,9 @@
                   (fileValueChange)="onUpload($event, data, field, section, index, index_child)" 
                   (fileValueClear)="onFileClear($event, data, field, section, index, index_child)" 
                   [imgclsVal]="imgclsVal[field.code + (index ?? '')]" 
-                  [required]="field?.v?.required" [maxlength]="field?.v?.maxlength" 
+                  [required]="field?.v?.required" [maxlength]="field?.subType === 'richtext' ? null : field?.v?.maxlength" 
                   (selectFocus)="getLookup(field.code, field.dataSourceInit, data)" 
-                  [data]="compileData" [minlength]="field?.v?.minlength" [pattern]="field?.v?.pattern" 
+                  [data]="compileData" [minlength]="field?.subType === 'richtext' ? null : field?.v?.minlength" [pattern]="field?.v?.pattern" 
                   [defaultValue]="defaultValue"></field-edit>
                 @if (field.type == 'file' && field.v?.imgcls && !imgclsVal[field.code + (index ?? '')]) { <input type="hidden" name="fn-{{field.id}}-{{index}}-hid-imgcls" [(ngModel)]="imgclsModel[field.code + (index ?? '')]" [required]="true"> }
               }

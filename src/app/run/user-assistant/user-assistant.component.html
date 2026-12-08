@@ -192,12 +192,10 @@
     </aside>
 } @else if (screenEnabled()) {
   <button type="button" class="assistant-launcher position-fixed d-inline-flex align-items-center text-white fw-semibold lh-1 user-select-none print-hide"
-    (click)="open()" aria-label="Open assistant" aria-expanded="false" aria-controls="user-assistant-panel">
-    <span class="assistant-edge-grip rounded-pill" aria-hidden="true"></span>
+    (click)="open()" [title]="availability()?.name || 'Assistant'" aria-label="Open assistant" aria-expanded="false" aria-controls="user-assistant-panel">
     <span class="assistant-icon-wrap position-relative d-inline-flex align-items-center justify-content-center flex-shrink-0 rounded-circle bg-white bg-opacity-25" aria-hidden="true">
       <ng-container [ngTemplateOutlet]="assistantIcon"></ng-container>
       <span class="assistant-status-dot position-absolute rounded-circle"></span>
     </span>
-    <span class="assistant-label">{{ availability()?.name }}</span>
   </button>
 }

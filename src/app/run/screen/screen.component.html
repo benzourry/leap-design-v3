@@ -7,6 +7,7 @@
     
     @if (!screen()?.data?.hideTitle && !hideTitle()) {
       @let tplContext = {
+        $app$: app(),
         $_: entry(),
         $: entry()?.data,
         $prev$: entry()?.prev,
@@ -239,13 +240,13 @@
           
           @if (screen()?.data?.pretext) {
             <div id="screen-{{screen()?.id}}-pre" morphType="inner"
-              [morphHtml]="compileTpl(screen()?.data?.pretext, {$_:entry(),$:entry()?.data,$prev$:entry()?.prev,$$_:entry()?.approval,$maps$:mapList(),$go:goObjWParam(),$popup:popObj(),$param$:_param,$this$:_this,$user$:user(), $conf$:appConfig,$base$:base,$baseUrl$:baseUrl,$baseApi$:baseApi,$showNav$:openNav})|safe:'html'">
+              [morphHtml]="compileTpl(screen()?.data?.pretext, {$app$:app(),$_:entry(),$:entry()?.data,$prev$:entry()?.prev,$$_:entry()?.approval,$maps$:mapList(),$go:goObjWParam(),$popup:popObj(),$param$:_param,$this$:_this,$user$:user(), $conf$:appConfig,$base$:base,$baseUrl$:baseUrl,$baseApi$:baseApi,$showNav$:openNav})|safe:'html'">
             </div>
           }
           
           @if (screen()?.type=='static') {
             <div [ngClass]="screen()?.data?.parentclass" morphMode="inner"
-              [morphHtml]="compileTpl(screen()?.data?.content, {$_:entry(),$:entry()?.data,$prev$:entry()?.prev,$$_:entry()?.approval,$go:goObjWParam(),$popup:popObj(),$param$:_param,$this$:_this,$user$:user(), $conf$:appConfig,$base$:base,$baseUrl$:baseUrl,$baseApi$:baseApi,$showNav$:openNav})|safe:'html'">
+              [morphHtml]="compileTpl(screen()?.data?.content, {$app$:app(),$_:entry(),$:entry()?.data,$prev$:entry()?.prev,$$_:entry()?.approval,$go:goObjWParam(),$popup:popObj(),$param$:_param,$this$:_this,$user$:user(), $conf$:appConfig,$base$:base,$baseUrl$:baseUrl,$baseApi$:baseApi,$showNav$:openNav})|safe:'html'">
             </div>
           } @else if (screen()?.type=='mailbox') {
             @defer (prefetch on idle) {
@@ -274,7 +275,7 @@
           } @else if (screen()?.type=='chatbot') {
             @defer (prefetch on idle) {
               <app-chatbot [screen]="screen()"
-                [compileTplData]="{ $user$: user(), $base$: base, $baseUrl$: baseUrl, $baseApi$: baseApi, $this$:_this, $conf$:appConfig, $param$:_param,$showNav$:openNav}"></app-chatbot>
+                [compileTplData]="{ $app$: app(), $user$: user(), $base$: base, $baseUrl$: baseUrl, $baseApi$: baseApi, $this$:_this, $conf$:appConfig, $param$:_param,$showNav$:openNav}"></app-chatbot>
             } @loading {
               <div class="text-center m-5">
                 <div class="spinner-grow text-primary" role="status"><span class="visually-hidden">Loading...</span></div>
@@ -305,7 +306,7 @@
                 <div class="p-relative rows-print-as-pages" [ngClass]="screen()?.data?.parentclass">
                   @for (e of entryList(); track e.id) {
                     <div morphMode="outer"
-                      [morphHtml]="compileTpl(screen()?.data?.content, {$:e.data,$prev$:e.prev,$_:e,$$_:e.approval,$go:(e._go || buildGo(e.id)),$popup:(e._pop || buildPop(e.id)),$param$:_param,$this$:_this,$user$:user(), $conf$:appConfig,$base$:base,$baseUrl$:baseUrl,$baseApi$:baseApi,$showNav$:openNav})|safe:'html'">
+                      [morphHtml]="compileTpl(screen()?.data?.content, {$app$:app(),$:e.data,$prev$:e.prev,$_:e,$$_:e.approval,$go:(e._go || buildGo(e.id)),$popup:(e._pop || buildPop(e.id)),$param$:_param,$this$:_this,$user$:user(), $conf$:appConfig,$base$:base,$baseUrl$:baseUrl,$baseApi$:baseApi,$showNav$:openNav})|safe:'html'">
                     </div>
                   }
                 </div>
@@ -359,14 +360,14 @@
               </div>
             } @else {
               <div [ngClass]="screen()?.data?.parentclass" morphMode="inner"
-                [morphHtml]="compileTpl(screen()?.data?.content, {$_:entry(),$:entry()?.data,$prev$:entry()?.prev,$$_:entry()?.approval,$go:goObjWParam(),$popup:popObj(),$param$:_param,$this$:_this,$user$:user(), $conf$:appConfig,$base$:base,$baseUrl$:baseUrl,$baseApi$:baseApi,$showNav$:openNav})|safe:'html'">
+                [morphHtml]="compileTpl(screen()?.data?.content, {$app$:app(),$_:entry(),$:entry()?.data,$prev$:entry()?.prev,$$_:entry()?.approval,$go:goObjWParam(),$popup:popObj(),$param$:_param,$this$:_this,$user$:user(), $conf$:appConfig,$base$:base,$baseUrl$:baseUrl,$baseApi$:baseApi,$showNav$:openNav})|safe:'html'">
               </div>
             }
           }
 
           @if (screen()?.data?.posttext) {
             <div id="screen-{{screen()?.id}}-post" morphType="inner"
-              [morphHtml]="compileTpl(screen()?.data?.posttext, {$_:entry(),$:entry()?.data,$prev$:entry()?.prev,$$_:entry()?.approval,$maps$:mapList(),$go:goObjWParam(),$popup:popObj(),$param$:_param,$this$:_this,$user$:user(), $conf$:appConfig,$base$:base,$baseUrl$:baseUrl,$baseApi$:baseApi,$showNav$:openNav})|safe:'html'">
+              [morphHtml]="compileTpl(screen()?.data?.posttext, {$app$:app(),$_:entry(),$:entry()?.data,$prev$:entry()?.prev,$$_:entry()?.approval,$maps$:mapList(),$go:goObjWParam(),$popup:popObj(),$param$:_param,$this$:_this,$user$:user(), $conf$:appConfig,$base$:base,$baseUrl$:baseUrl,$baseApi$:baseApi,$showNav$:openNav})|safe:'html'">
             </div>
           }
 

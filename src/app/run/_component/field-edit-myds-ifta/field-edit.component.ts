@@ -38,6 +38,7 @@ import { NgLeafletComponent } from '../ng-leaflet/ng-leaflet.component';
 import { ElementBase } from '../element-base';
 import { SpeechToTextComponent } from '../speech-to-text/speech-to-text.component';
 import { MorphHtmlDirective } from '../../../_shared/directive/morph-html.directive';
+import { FileSizeError, fileSizeLimit, formatFileSize, getFieldValidationErrors } from './field-edit.validation';
 
 @Injectable()
 export class FieldCustomValidator implements Validator {
@@ -123,6 +124,40 @@ export class FieldEditComponent extends ElementBase<any> {
 
   // ViewChild Signal
   readonly model = viewChild<NgModel>('formField');
+
+  /**
+   * True once the user has interacted with this field or the outer control was marked touched.
+   * Needed because several field types (radio, time, map, speech) render no inner `#formField`
+   * NgModel, so `model()?.touched` never becomes true for them and errors would stay invisible.
+   */
+  readonly interacted = signal(false);
+  /** Guard so the programmatic value pushed by writeValue() does not count as user interaction. */
+  private writing = false;
+  /** Captured ControlValueAccessor callback, used to re-run the outer validators on demand. */
+  private onOuterChange: (value: any) => void = () => {};
+  /** File size violation, surfaced through the custom validator so the outer form invalidates. */
+  private fileSizeError: FileSizeError | null = null;
+
+  markInteracted() {
+    if (!this.interacted()) this.interacted.set(true);
+  }
+
+  override registerOnChange(fn: (value: any) => void): void {
+    super.registerOnChange(fn);
+    this.onOuterChange = fn;
+  }
+
+  override registerOnTouched(fn: () => void): void {
+    super.registerOnTouched(() => {
+      this.markInteracted();
+      fn();
+    });
+  }
+
+  /** Re-runs the outer control validators without emitting a model change. */
+  private revalidateOuter() {
+    this.onOuterChange(this.value);
+  }
 
   // Computed Values
   compiledDataPrefix = computed(() => this.compileTpl(this.field()?.x?.prefix, this.data(), this.field()?.subType === 'htmlSave'));
@@ -402,98 +437,59 @@ export class FieldEditComponent extends ElementBase<any> {
     });
   }
   
-  // Evaluates internal state to report errors to the outer Angular Form
+  // Evaluates the constraints the inner controls cannot report to the outer form
   public getCustomValidationErrors(): ValidationErrors | null {
-    const f = this.field();
-    let errors: ValidationErrors | null = null;
-
-    if (f?.v?.required) {
-      if (this.value == null || this.value === '' || this.value === false || (Array.isArray(this.value) && this.value.length === 0)) {
-        errors = { ...(errors || {}), required: true };
-      }
-    }
-
-    if (this.value && typeof this.value === 'string') {
-      
-      // 1. Richtext custom limits
-      if (f?.subType === 'richtext') {
-        if (f?.v?.minlength && this.rawTextLength < f.v.minlength) {
-          errors = { ...(errors || {}), minlength: { requiredLength: f.v.minlength } };
-        }
-        if (f?.v?.maxlength && this.rawTextLength > f.v.maxlength) {
-          errors = { ...(errors || {}), maxlength: { requiredLength: f.v.maxlength } };
-        }
-      }
-
-      // 2. Universal Word Count limits
-      if (f?.v?.minwords && this.wordCount < f.v.minwords) {
-        errors = { ...(errors || {}), minwords: { requiredWords: f.v.minwords } };
-      }
-      if (f?.v?.maxwords && this.wordCount > f.v.maxwords) {
-        errors = { ...(errors || {}), maxwords: { requiredWords: f.v.maxwords } };
-      }
-    }
-
-    // 3. Custom Image Classification error
-    if (this.value && f?.x?.imgcls && f?.v?.imgcls && !this.imgclsVal()) {
-      errors = { ...(errors || {}), imgcls: { requiredImg: f.v.imgcls } };
-    }
-
-    return errors;
+    return getFieldValidationErrors({
+      field: this.field(),
+      value: this.value,
+      rawTextLength: this.rawTextLength,
+      wordCount: this.wordCount,
+      fileSizeError: this.fileSizeError,
+      imgclsVal: this.imgclsVal()
+    });
   }
 
   get fieldErrors(): string[] {
-    const m = this.model();
-    const f = this.field();
-    
-    // Grab native model errors (like required, pattern)
-    let errs = m?.errors ? { ...m.errors } : null;
-
-    // Merge in our custom programmatic errors
-    const customErrs = this.getCustomValidationErrors();
-    if (customErrs) {
-      errs = { ...(errs || {}), ...customErrs };
-    }
-
-    return getFieldErrorMessages(errs, f, this.lang());
+    const errs = { ...(this.model()?.errors || {}), ...(this.getCustomValidationErrors() || {}) };
+    return getFieldErrorMessages(errs, this.field(), this.lang());
   }
 
   // STANDARD CLASS METHODS (Fixes "is not a function" errors)
   
   fileValueChanged(event: any) {
     const fileList: File[] = [];
-    const fileError: any[] = [];
-    
+    const rejected: File[] = [];
+    const limit = fileSizeLimit(this.field());
+
+    this.markInteracted();
+
     if (this.value && event.target.files.length !== 0) {
       this.fileValueClear.emit(this.value);
     }
 
     if (event.target.files.length > 0) {
-      let i = 0;
-      [...event.target.files].forEach(f => {
-        if (this.field().v?.max && f.size > this.field().v?.max * 1024 * 1024) {
-          fileError.push(f);
-          i++;
-        } else {
-          fileList.push(f);
-        }
+      [...event.target.files].forEach((file: File) => {
+        (limit && file.size > limit.maxBytes ? rejected : fileList).push(file);
       });
-
-      if (i > 0) {
-        this.model()?.control.setErrors({ 
-          'maxsize': true, 
-          files: fileError.map(f => `${f.name} (${(f.size / (1024 * 1024)).toFixed(2)}MB)`).join(", ") 
-        });
-        this.model()?.control.markAsTouched();
-        this.value = null;
-      }
     }
+
+    this.fileSizeError = rejected.length > 0 ? { max: limit!.maxMb, files: formatFileSize(rejected) } : null;
+
+    if (rejected.length > 0) {
+      this.model()?.control.markAsTouched();
+      this.value = null;
+    }
+
+    // Keep the outer form in sync with the current error state, even when the value is unchanged
+    this.revalidateOuter();
     this.fileValueChange.emit(fileList);
   }
 
   valueChanged(next: any) {
     const field = this.field();
     if (!field) return;
+
+    if (!this.writing) this.markInteracted();
 
     if (!deepEqual(next, this.previousEmitted) || field.type === 'btn') {
 
@@ -523,6 +519,8 @@ export class FieldEditComponent extends ElementBase<any> {
   clear(native?: HTMLInputElement) {
     this.fileValueClear.emit(this.value);
     this.value = undefined;
+    this.fileSizeError = null;
+    this.markInteracted();
     if (native) native.value = '';
     
     const ctrl = this.model()?.control;
@@ -530,6 +528,7 @@ export class FieldEditComponent extends ElementBase<any> {
       ctrl.reset();
       ctrl.markAsTouched();
     }
+    this.revalidateOuter();
     return false;
   }
 
@@ -560,6 +559,7 @@ export class FieldEditComponent extends ElementBase<any> {
 
   toggleValue(c: any) {
     this.model()?.control?.markAsTouched(); // <-- ADD THIS
+    this.markInteracted();
 
     if (this.checkValue(c)) {
       this.value = this.value?.filter((v: any) => v.code !== c.code);
@@ -571,8 +571,10 @@ export class FieldEditComponent extends ElementBase<any> {
 
   toNgbDateStruct(timestamp: number) {
     if (!timestamp) return null;
+    // Local getters must be used here: NgbUnixTimestampAdapter.fromModel() is local based,
+    // so UTC getters would shift the visible min/max boundary by one day on some time zones.
     const date = new Date(timestamp);
-    return { day: date.getUTCDate(), month: date.getUTCMonth() + 1, year: date.getUTCFullYear() };
+    return { day: date.getDate(), month: date.getMonth() + 1, year: date.getFullYear() };
   }
 
   // Helper to safely generate a unique string key for any item
@@ -600,6 +602,7 @@ export class FieldEditComponent extends ElementBase<any> {
   qrValueChanged(event: any) {
     const file = event.target.files[0];
     if (!file) return;
+    this.markInteracted();
     const reader = new FileReader();
     this.qrError.set(false);
     reader.onload = (e: any) => {
@@ -640,7 +643,14 @@ export class FieldEditComponent extends ElementBase<any> {
         return;
       }
     } else if (value != null && field?.type !== 'eval') {
-      queueMicrotask(() => this.valueChanged(value));
+      queueMicrotask(() => {
+        this.writing = true;
+        try {
+          this.valueChanged(value);
+        } finally {
+          this.writing = false;
+        }
+      });
     }
     super.writeValue(value);
   }
@@ -712,11 +722,12 @@ export class FieldEditComponent extends ElementBase<any> {
 
   // Handlers for HTML
   fileclick = (input: HTMLInputElement) => input.value = '';
-  valueBlured = (event: any) => this.valueBlur.emit(event);
+  valueBlured = (event: any) => { this.markInteracted(); this.valueBlur.emit(event); };
   valueSearched = (event: any) => this.valueSearch.emit(event);
   selectFocused = (event: any) => { this.selectFocus.emit(event); this.hasFocus = true; };
   checkValueChanged = (event: any) => { 
     this.model()?.control?.markAsTouched(); // <-- ADD THIS
+    this.markInteracted();
     this.value = event ? true : undefined; this.valueChange.emit(this.value); 
   };
   triggerAddAction = (val: any) => this.addAction.emit(val);

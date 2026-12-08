@@ -1128,6 +1128,8 @@ export class ListComponent implements OnInit, OnDestroy {
       list.forEach(e => this.calculateRowMetadata(e));
       this.calculateAggregations();
     }
+    // also flag ancestors (OnPush appshell) so shell bindings re-evaluate
+    this.cdr.markForCheck();
     this.cdr.detectChanges();
   };
 
