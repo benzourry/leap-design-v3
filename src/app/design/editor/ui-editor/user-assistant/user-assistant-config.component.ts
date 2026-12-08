@@ -325,6 +325,7 @@ export class UserAssistantConfigComponent {
       error: error => {
         if (appId !== this.appId) return;
         this.error.set(this.errorMessage(error, 'Assistant settings could not be saved.'));
+        this.toastService.show('Assistant settings could not be saved.', { classname: 'bg-danger text-light' });
         this.saving.set(false);
       }
     });
