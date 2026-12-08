@@ -1,23 +1,3 @@
-<style>
-  input[type=search].start {
-    background: var(--bs-tertiary-bg, #ccc) url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path fill="%23888" d="M505 442.7L405.3 343c-4.5-4.5-10.6-7-17-7H372c27.6-35.3 44-79.7 44-128C416 93.1 322.9 0 208 0S0 93.1 0 208s93.1 208 208 208c48.3 0 92.7-16.4 128-44v16.3c0 6.4 2.5 12.5 7 17l99.7 99.7c9.4 9.4 24.6 9.4 33.9 0l28.3-28.3c9.4-9.4 9.4-24.6.1-34zM208 336c-70.7 0-128-57.2-128-128 0-70.7 57.2-128 128-128 70.7 0 128 57.2 128 128 0 70.7-57.2 128-128 128z"></path></svg>') no-repeat 8px center;
-    background-size: 20px 16px;
-    border: 1px solid var(--bs-border-color, #ccc);
-    padding: 6px 10px 6px 32px;
-    vertical-align: middle;
-    border-radius: 10em;
-    color: var(--bs-body-color);
-    max-width: 100%;
-  }
-
-  input[type=search].start:focus {
-    border-color: #0078d7;
-    outline: none;
-    -webkit-box-shadow: 0 0 5px rgba(109, 207, 246, .5);
-    -moz-box-shadow: 0 0 5px rgba(109, 207, 246, .5);
-    box-shadow: 0 0 5px rgba(109, 207, 246, .5);
-  }
-</style>
 <div class="position-sticky sticky-top bg-reka" [ngClass]="bgClassName">
     <div class="limit-width centered d-flex justify-content-between">
       <div class="home-top-l p-2 ps-3">
@@ -39,7 +19,7 @@
 </div>
 
 
-<div class="limit-width centered p-3 p-sm-4 tab-simple bg-plain text-body">
+<div class="limit-width centered p-3 p-sm-4 tab-simple tab-hscroll bg-plain text-body">
     <div class="mb-3">
         <button class="btn btn-sm btn-outline-secondary rounded-3" routerLink="/admin">
             <fa-icon [icon]="['fas','arrow-left']"></fa-icon>
@@ -55,232 +35,382 @@
 
     <div class="mb-3">
         <h4 class="mb-1">Platform Configuration</h4>
-        <div class="small text-body-secondary">Manage platform settings, groups, and registered applications.</div>
+        <div class="small text-body-secondary">
+            Manage platform properties, application properties, app groups, and maintenance actions.
+        </div>
     </div>
 
     <div class="nav-wrap">
-        <ul ngbNav #nav="ngbNav" class="nav-tabs px-3 mt-3 ">
+        <ul ngbNav #nav="ngbNav" class="nav-pills px-1 mb-0 justify-content-center">
             <li [ngbNavItem]="1">
-                <button ngbNavLink>General Setting</button>
+                <button ngbNavLink class="d-flex align-items-center gap-2 text-nowrap">
+                    <fa-icon [icon]="['fas','sliders']" [fixedWidth]="true"></fa-icon>
+                    Platform
+                </button>
                 <ng-template ngbNavContent>
-                    <div class="input-group mb-2">
-                        <input type="text" class="form-control" placeholder="Key" [ngModel]="playtformPropsFilter()" (ngModelChange)="playtformPropsFilter.set($event)">
-                        <button class="btn btn-primary" (click)="editProps(editPropsTpl,{group:'platform', enabled:1})">
-                            <fa-icon [icon]="['fas','plus']" [fixedWidth]="true"></fa-icon>
-                            Add Property</button>
-                    </div>
-                    @if (platformProps()?.length > 0) {
-                    <table class="table tblcard mb-0">
-                        <thead class="bg-body-tertiary list-tmid ds-thead">
-                            <tr>
-                                <th class="ds-item">Key</th>
-                                <th class="ds-item">Value</th>
-                                <th style="width:1%; white-space: nowrap;">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody class="list-tmid ds-tbody">
-                            @for(i of platformProps() | filter: playtformPropsFilter(); track $index){
-                            <tr class="ds-row" [class.props-disabled]="!i.enabled">
-                                <td data-label="Key" class="ds-item">{{ i.key }}</td>
-                                <td data-label="Value" class="ds-item">
-                                    @if (i.group=='platform' && i.key=='managers'){
-                                        @for(splitted of splitAsList(i.value); track $index){
-                                        
-                                            <div class="d-inline-block me-1 border bg-body-tertiary rounded px-1 mb-1 overflow-hidden">
-                                                <img src="{{base}}/user/-1/photo/{{splitted}}" alt="Photo" onError="this.src='assets/img/avatar-big.png'" width="22"
-                                            height="22" style="margin-left:-4px; margin-top:-4px; " class="me-1">
-                                                {{splitted}}
-                                            </div>
-                                        }
-                                    }@else {
-                                        <div class="props-value-text"
-                                            [class.collapsed]="!isPropValueExpanded(i)">{{ i.value }}</div>
-                                        @if (hasMoreThanTenLines(i.value)) {
-                                        <button type="button" class="btn btn-link btn-sm px-0"
-                                            [attr.aria-expanded]="isPropValueExpanded(i)"
-                                            (click)="togglePropValue(i)">
-                                            {{isPropValueExpanded(i) ? 'Show less' : 'Show more'}}
-                                        </button>
-                                        }
-                                    } 
-                                </td>
-                                <td class="action">
-                                    <button (click)="editProps(editPropsTpl,i)"
-                                        class="btn btn-sm me-1 btn-primary">Edit</button>
-                                    <button (click)="removeProps(i.id)" class="btn btn-sm btn-danger">
-                                        Remove
-                                    </button>
-                                </td>
-                            </tr>
-                            }
-                    </table>
-                }@else {
-                    <div class="alert alert-info">
-                        <strong>Info:</strong> No properties found.
-                    </div>
-                }
+                    @let platformRows = platformProps() | filter: playtformPropsFilter();
 
+                    <div class="toolbar d-flex flex-wrap align-items-stretch position-relative gap-1 mb-3">
+                        <button type="button" class="btn btn-primary bg-gradient shadow-sm px-2 flex-shrink-0"
+                            (click)="editProps(editPropsTpl,{group:'platform', enabled:1})">
+                            <fa-icon [icon]="['fas','plus']" [fixedWidth]="true"></fa-icon>
+                            <span class="d-none d-sm-inline ms-1">Add property</span>
+                        </button>
+
+                        <input type="search" class="search-icon bg-body rounded-2 flex-grow-1 normal min-w-0"
+                            placeholder="Filter list" [ngModel]="playtformPropsFilter()"
+                            (ngModelChange)="playtformPropsFilter.set($event)">
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-3 small text-body-secondary mb-3">
+                        <div>Total: <span class="text-body fw-medium">{{ platformProps()?.length }}</span></div>
+                        <div>Shown: <span class="text-body fw-medium">{{ platformRows?.length }}</span></div>
+                        <div>Disabled: <span class="text-body fw-medium">{{ countDisabled(platformProps()) }}</span></div>
+                    </div>
+
+                    @if (platformProps()?.length > 0) {
+                    <div class="d-flex flex-column gap-2">
+                        @for (i of platformRows; track i.id ?? $index) {
+                        <div class="card border-0 shadow-sm rounded-3" [class.opacity-75]="!i.enabled">
+                            <div class="card-body p-3">
+                                <div class="d-flex flex-wrap align-items-start gap-3">
+                                    <div class="flex-grow-1 min-w-0">
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            <span class="font-monospace fw-semibold text-break">{{ i.key }}</span>
+                                            @if (i.group) {
+                                            <span class="badge rounded-pill bg-body-tertiary text-body-secondary border fw-normal">
+                                                {{ i.group }}
+                                            </span>
+                                            }
+                                            @if (!i.enabled) {
+                                            <span class="badge rounded-pill bg-body-tertiary text-body-secondary border fw-normal">
+                                                disabled
+                                            </span>
+                                            }
+                                        </div>
+
+                                        <div class="mt-2 small">
+                                            @if (i.group=='platform' && i.key=='managers'){
+                                            <div class="d-flex flex-wrap gap-1">
+                                                @for (splitted of splitAsList(i.value); track $index) {
+                                                <span class="d-inline-flex align-items-center gap-1 border rounded-pill bg-body-tertiary ps-1 pe-2 py-1">
+                                                    <img src="{{base}}/user/-1/photo/{{splitted}}" alt="Photo"
+                                                        onError="this.src='assets/img/avatar-big.png'" width="20" height="20"
+                                                        class="rounded-circle" style="object-fit: cover;">
+                                                    <span>{{ splitted }}</span>
+                                                </span>
+                                                }
+                                            </div>
+                                            }@else {
+                                            <div class="rounded-2 bg-body-tertiary px-2 py-1 d-inline-block mw-100">
+                                                <div class="props-value-text font-monospace text-break"
+                                                    [class.collapsed]="!isPropValueExpanded(i)">{{ i.value }}</div>
+                                                @if (hasMoreThanTenLines(i.value)) {
+                                                <button type="button" class="btn btn-link btn-sm px-0 py-0"
+                                                    [attr.aria-expanded]="isPropValueExpanded(i)" (click)="togglePropValue(i)">
+                                                    {{isPropValueExpanded(i) ? 'Show less' : 'Show more'}}
+                                                </button>
+                                                }
+                                            </div>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <div class="d-flex align-items-center gap-1 ms-auto">
+                                        <button class="btn btn-sm btn-outline-secondary rounded-3"
+                                            (click)="editProps(editPropsTpl,i)" [attr.aria-label]="'Edit ' + i.key">
+                                            <fa-icon [icon]="['fas','pen']"></fa-icon>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger rounded-3"
+                                            (click)="removeProps(i.id)" [attr.aria-label]="'Remove ' + i.key">
+                                            <fa-icon [icon]="['fas','trash']"></fa-icon>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        }
+                    </div>
+
+                    @if (platformRows?.length === 0) {
+                    <div class="card border-0 shadow-sm rounded-3">
+                        <div class="card-body text-center text-body-secondary small py-4">
+                            No properties match the current filter.
+                        </div>
+                    </div>
+                    }
+                    }@else {
+                    <div class="card border-0 shadow-sm rounded-3">
+                        <div class="card-body text-center text-body-secondary small py-4">
+                            No platform properties found.
+                        </div>
+                    </div>
+                    }
                 </ng-template>
             </li>
+
             <li [ngbNavItem]="2">
-                <button ngbNavLink>application.properties</button>
+                <button ngbNavLink class="d-flex align-items-center gap-2 text-nowrap">
+                    <fa-icon [icon]="['fas','code']" [fixedWidth]="true"></fa-icon>
+                    App Properties
+                </button>
                 <ng-template ngbNavContent>
-                    <div class="input-group mb-2">
-                        <input type="text" class="form-control" placeholder="Key" [ngModel]="appPropsFilter()" (ngModelChange)="appPropsFilter.set($event)">
-                        <button class="btn btn-primary" (click)="editProps(editPropsTpl,{group:'app.prop', enabled:1})">
+                    @let appRows = appProps() | filter: appPropsFilter();
+
+                    <div class="toolbar d-flex flex-wrap align-items-stretch position-relative gap-1 mb-3">
+                        <button type="button" class="btn btn-primary bg-gradient shadow-sm px-2 flex-shrink-0"
+                            (click)="editProps(editPropsTpl,{group:'app.prop', enabled:1})">
                             <fa-icon [icon]="['fas','plus']" [fixedWidth]="true"></fa-icon>
-                            Add Property</button>
+                            <span class="d-none d-sm-inline ms-1">Add property</span>
+                        </button>
+
+                        <input type="search" class="search-icon bg-body rounded-2 flex-grow-1 normal min-w-0"
+                            placeholder="Filter list" [ngModel]="appPropsFilter()"
+                            (ngModelChange)="appPropsFilter.set($event)">
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-3 small text-body-secondary mb-3">
+                        <div>Total: <span class="text-body fw-medium">{{ appProps()?.length }}</span></div>
+                        <div>Shown: <span class="text-body fw-medium">{{ appRows?.length }}</span></div>
+                        <div>Disabled: <span class="text-body fw-medium">{{ countDisabled(appProps()) }}</span></div>
                     </div>
 
                     @if (appProps()?.length > 0) {
-                    <table class="table tblcard mb-0">
-                        <thead class="bg-body-tertiary list-tmid ds-thead">
-                            <tr>
-                                <th class="ds-item">Key</th>
-                                <th class="ds-item">Value</th>
-                                <th style="width:1%; white-space: nowrap;">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody class="list-tmid ds-tbody">
-                            @for(i of appProps() | filter: appPropsFilter(); track $index){
-                            <tr class="ds-row" [class.props-disabled]="!i.enabled">
-                                <td data-label="Key" class="ds-item">{{ i.key }}</td>
-                                <td data-label="Value" class="ds-item">
-                                    <div class="props-value-text"
-                                        [class.collapsed]="!isPropValueExpanded(i)">{{ i.value }}</div>
-                                    @if (hasMoreThanTenLines(i.value)) {
-                                    <button type="button" class="btn btn-link btn-sm px-0"
-                                        [attr.aria-expanded]="isPropValueExpanded(i)"
-                                        (click)="togglePropValue(i)">
-                                        {{isPropValueExpanded(i) ? 'Show less' : 'Show more'}}
-                                    </button>
-                                    }
-                                </td>
-                                <td style="width:1%; white-space: nowrap;">
-                                    <button (click)="editProps(editPropsTpl,i)"
-                                        class="btn btn-sm  me-1 btn-primary">Edit</button>
-                                    <button (click)="removeProps(i.id)" class="btn btn-sm btn-danger">
-                                        Remove
-                                    </button>
-                                </td>
-                            </tr>
-                            }
-                    </table>
-                    }@else {   
-                        <div class="alert alert-info">
-                            <strong>Info:</strong> No properties found.
+                    <div class="d-flex flex-column gap-2">
+                        @for (i of appRows; track i.id ?? $index) {
+                        <div class="card border-0 shadow-sm rounded-3" [class.opacity-75]="!i.enabled">
+                            <div class="card-body p-3">
+                                <div class="d-flex flex-wrap align-items-start gap-3">
+                                    <div class="flex-grow-1 min-w-0">
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            <span class="font-monospace fw-semibold text-break">{{ i.key }}</span>
+                                            @if (!i.enabled) {
+                                            <span class="badge rounded-pill bg-body-tertiary text-body-secondary border fw-normal">
+                                                disabled
+                                            </span>
+                                            }
+                                        </div>
+
+                                        <div class="mt-2 rounded-2 bg-body-tertiary px-2 py-1 small d-inline-block mw-100">
+                                            <div class="props-value-text font-monospace text-break"
+                                                [class.collapsed]="!isPropValueExpanded(i)">{{ i.value }}</div>
+                                            @if (hasMoreThanTenLines(i.value)) {
+                                            <button type="button" class="btn btn-link btn-sm px-0 py-0"
+                                                [attr.aria-expanded]="isPropValueExpanded(i)" (click)="togglePropValue(i)">
+                                                {{isPropValueExpanded(i) ? 'Show less' : 'Show more'}}
+                                            </button>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <div class="d-flex align-items-center gap-1 ms-auto">
+                                        <button class="btn btn-sm btn-outline-secondary rounded-3"
+                                            (click)="editProps(editPropsTpl,i)" [attr.aria-label]="'Edit ' + i.key">
+                                            <fa-icon [icon]="['fas','pen']"></fa-icon>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger rounded-3"
+                                            (click)="removeProps(i.id)" [attr.aria-label]="'Remove ' + i.key">
+                                            <fa-icon [icon]="['fas','trash']"></fa-icon>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
+                        }
+                    </div>
+
+                    @if (appRows?.length === 0) {
+                    <div class="card border-0 shadow-sm rounded-3">
+                        <div class="card-body text-center text-body-secondary small py-4">
+                            No properties match the current filter.
+                        </div>
+                    </div>
+                    }
+                    }@else {
+                    <div class="card border-0 shadow-sm rounded-3">
+                        <div class="card-body text-center text-body-secondary small py-4">
+                            No application properties found.
+                        </div>
+                    </div>
                     }
                 </ng-template>
             </li>
+
             <li [ngbNavItem]="3">
-                <button ngbNavLink>App Groups</button>
+                <button ngbNavLink class="d-flex align-items-center gap-2 text-nowrap">
+                    <fa-icon [icon]="['fas','layer-group']" [fixedWidth]="true"></fa-icon>
+                    App Groups
+                </button>
                 <ng-template ngbNavContent>
-                    <div class="input-group mb-2">
-                        <input type="text" class="form-control" placeholder="Key" [ngModel]="appGroupsFilter()" (ngModelChange)="appGroupsFilter.set($event)">
-                        <button class="btn btn-primary" (click)="editAppGroup(editAppGroupTpl,{})">
+                    @let groupRows = appGroups() | filter: appGroupsFilter();
+
+                    <div class="toolbar d-flex flex-wrap align-items-stretch position-relative gap-1 mb-3">
+                        <button type="button" class="btn btn-primary bg-gradient shadow-sm px-2 flex-shrink-0"
+                            (click)="editAppGroup(editAppGroupTpl,{})">
                             <fa-icon [icon]="['fas','plus']" [fixedWidth]="true"></fa-icon>
-                            Add Group</button>
+                            <span class="d-none d-sm-inline ms-1">Add group</span>
+                        </button>
+
+                        <input type="search" class="search-icon bg-body rounded-2 flex-grow-1 normal min-w-0"
+                            placeholder="Filter list" [ngModel]="appGroupsFilter()"
+                            (ngModelChange)="appGroupsFilter.set($event)">
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-3 small text-body-secondary mb-3">
+                        <div>Total: <span class="text-body fw-medium">{{ appGroups()?.length }}</span></div>
+                        <div>Shown: <span class="text-body fw-medium">{{ groupRows?.length }}</span></div>
+                        <div>Disabled: <span class="text-body fw-medium">{{ countDisabled(appGroups()) }}</span></div>
                     </div>
 
                     @if (appGroups()?.length > 0) {
-                    <table class="table tblcard mb-0">
-                        <thead class="bg-body-tertiary list-tmid ds-thead">
-                            <tr>
-                                <th class="ds-item">Name</th>
-                                <th class="ds-item">Description</th>
-                                <th class="ds-item">Managers</th>
-                                <th style="width:1%; white-space: nowrap;">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody class="list-tmid ds-tbody"> 
-                            @for(i of appGroups() | filter: appGroupsFilter(); track $index){
-                            <tr class="ds-row" [class.props-disabled]="!i.enabled">
-                                <td class="ds-item" data-label="Name" >{{ i.name }}</td>
-                                <td class="ds-item" data-label="Description">{{ i.description }}</td>
-                                <td class="ds-item" data-label="Managers">
-                                    @for(splitted of splitAsList(i.managers); track $index){
-                                        
-                                        <div class="d-inline-block me-1 border bg-body-tertiary rounded px-1 mb-1 overflow-hidden">
-                                            <img src="{{base}}/user/-1/photo/{{splitted}}" alt="Photo" onError="this.src='assets/img/avatar-big.png'" width="22"
-                                        height="22" style="margin-left:-4px; margin-top:-4px; " class="me-1">
-                                            {{splitted}}
+                    <div class="d-flex flex-column gap-2">
+                        @for (i of groupRows; track i.id ?? $index) {
+                        <div class="card border-0 shadow-sm rounded-3" [class.opacity-75]="!i.enabled">
+                            <div class="card-body p-3">
+                                <div class="d-flex flex-wrap align-items-start gap-3">
+                                    <div class="flex-grow-1 min-w-0">
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            <span class="fw-semibold">{{ i.name || 'Untitled group' }}</span>
+                                            @if (!i.enabled) {
+                                            <span class="badge rounded-pill bg-body-tertiary text-body-secondary border fw-normal">
+                                                disabled
+                                            </span>
+                                            }
                                         </div>
-                                    }
-                                </td>
-                                <td style="width:1%; white-space: nowrap;">
-                                    <button (click)="editAppGroup(editAppGroupTpl,i)"
-                                        class="btn btn-sm  me-1 btn-primary">Edit</button>
-                                    <button (click)="removeAppGroup(i.id)" class="btn btn-sm btn-danger">
-                                        Remove
-                                    </button>
-                                </td>
-                            </tr>
-                            }
-                    </table>
-                    }@else {   
-                        <div class="alert alert-info">
-                            <strong>Info:</strong> No groups found.
+
+                                        <div class="text-body-secondary small mt-1 text-break">
+                                            {{ i.description || 'No description' }}
+                                        </div>
+
+                                        <div class="d-flex flex-wrap align-items-center gap-1 mt-2">
+                                            <span class="text-body-secondary small me-1">Managers</span>
+                                            @for (splitted of splitAsList(i.managers); track $index) {
+                                            <span class="d-inline-flex align-items-center gap-1 border rounded-pill bg-body-tertiary ps-1 pe-2 py-1 small">
+                                                <img src="{{base}}/user/-1/photo/{{splitted}}" alt="Photo"
+                                                    onError="this.src='assets/img/avatar-big.png'" width="20" height="20"
+                                                    class="rounded-circle" style="object-fit: cover;">
+                                                <span>{{ splitted }}</span>
+                                            </span>
+                                            }
+                                            @if (!i.managers) {
+                                            <span class="text-body-secondary small">No manager assigned</span>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <div class="d-flex align-items-center gap-1 ms-auto">
+                                        <button class="btn btn-sm btn-outline-secondary rounded-3"
+                                            (click)="editAppGroup(editAppGroupTpl,i)"
+                                            [attr.aria-label]="'Edit ' + (i.name || 'group')">
+                                            <fa-icon [icon]="['fas','pen']"></fa-icon>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger rounded-3"
+                                            (click)="removeAppGroup(i.id)" [attr.aria-label]="'Remove ' + (i.name || 'group')">
+                                            <fa-icon [icon]="['fas','trash']"></fa-icon>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
+                        }
+                    </div>
+
+                    @if (groupRows?.length === 0) {
+                    <div class="card border-0 shadow-sm rounded-3">
+                        <div class="card-body text-center text-body-secondary small py-4">
+                            No groups match the current filter.
+                        </div>
+                    </div>
+                    }
+                    }@else {
+                    <div class="card border-0 shadow-sm rounded-3">
+                        <div class="card-body text-center text-body-secondary small py-4">
+                            No app groups found.
+                        </div>
+                    </div>
                     }
                 </ng-template>
             </li>
-            <!-- NEW TAB: Manager Actions -->
+
             <li [ngbNavItem]="4">
-                <button ngbNavLink>Manager Actions</button>
+                <button ngbNavLink class="d-flex align-items-center gap-2 text-nowrap">
+                    <fa-icon [icon]="['fas','cog']" [fixedWidth]="true"></fa-icon>
+                    Manager Actions
+                </button>
                 <ng-template ngbNavContent>
-                    <div class="card">
-                      <div class="card-body text-start">
-                        <h5 class="card-title">Audit Trail Maintenance</h5>
-                        <p class="card-text text-muted mb-4">Trigger a baseline snapshot or clear existing records. You can optionally target a specific App ID or Scope.</p>
-                        
-                        <!-- Filter Inputs -->
-                        <div class="row mb-3">
-                            <div class="col-md-4">
-                                <label class="form-label">Target App ID (Optional)</label>
-                                <input type="number" class="form-control" placeholder="e.g. 1540" [ngModel]="metaTrailAppId()" (ngModelChange)="metaTrailAppId.set($event)">
+                    <div class="card border-0 shadow-sm rounded-3">
+                        <div class="card-body p-3 p-sm-4">
+                            <div class="d-flex align-items-start gap-3 mb-4">
+                                <div class="d-flex align-items-center justify-content-center rounded-3 bg-body-tertiary text-secondary flex-shrink-0"
+                                    style="width: 2.75rem; height: 2.75rem;">
+                                    <fa-icon [icon]="['fas','database']" [fixedWidth]="true"></fa-icon>
+                                </div>
+                                <div>
+                                    <div class="fw-semibold">Audit Trail Maintenance</div>
+                                    <div class="small text-body-secondary">
+                                        Trigger a baseline snapshot or clear existing records. You can optionally target a
+                                        specific App ID or Scope.
+                                    </div>
+                                </div>
                             </div>
-                            <div class="col-md-6">
-                                <label class="form-label">Target Scope (Optional)</label>
-                                <input type="text" class="form-control" placeholder="e.g. form_123" [ngModel]="metaTrailScope()" (ngModelChange)="metaTrailScope.set($event)">
-                            </div>
-                        </div>
 
-                        <div class="d-flex gap-2 mt-4">
-                            <!-- Initialize MetaTrail Button -->
-                            <button class="btn btn-primary" [disabled]="isInitializingMetaTrail() || isClearingMetaTrail()" (click)="initializeMetaTrail()">
-                            @if(isInitializingMetaTrail()){
-                                <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-                                Initializing...
-                            }@else{
-                                <fa-icon [icon]="['fas', 'database']" class="me-2"></fa-icon> Initialize Baseline
-                            }
-                            </button>
-
-                            <!-- Clear MetaTrail Button -->
-                            <button class="btn btn-danger" [disabled]="isInitializingMetaTrail() || isClearingMetaTrail() || (!metaTrailAppId() && !metaTrailScope())" (click)="clearMetaTrails()">
-                            @if(isClearingMetaTrail()){
-                                <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-                                Clearing...
-                            }@else{
-                                <fa-icon [icon]="['fas', 'trash']" class="me-2"></fa-icon> Clear Records
-                            }
-                            </button>
-                        </div>
-                        
-                        @if(!metaTrailAppId() && !metaTrailScope()) {
-                            <div class="form-text text-warning mt-2">
-                                <fa-icon [icon]="['fas','exclamation-triangle']" class="me-1"></fa-icon> Note: App ID or Scope is required to clear records.
+                            <div class="row g-3">
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label small text-body-secondary" for="metaTrailAppId">
+                                        Target App ID <span class="fw-normal">(optional)</span>
+                                    </label>
+                                    <input id="metaTrailAppId" type="number" class="form-control" placeholder="e.g. 1540"
+                                        [ngModel]="metaTrailAppId()" (ngModelChange)="metaTrailAppId.set($event)">
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label small text-body-secondary" for="metaTrailScope">
+                                        Target Scope <span class="fw-normal">(optional)</span>
+                                    </label>
+                                    <input id="metaTrailScope" type="text" class="form-control" placeholder="e.g. form_123"
+                                        [ngModel]="metaTrailScope()" (ngModelChange)="metaTrailScope.set($event)">
+                                </div>
                             </div>
-                        }
-                      </div>
+
+                            <div class="d-flex flex-wrap gap-2 mt-4">
+                                <button class="btn btn-primary bg-gradient shadow-sm"
+                                    [disabled]="isInitializingMetaTrail() || isClearingMetaTrail()"
+                                    (click)="initializeMetaTrail()">
+                                    @if(isInitializingMetaTrail()){
+                                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                    Initializing...
+                                    }@else{
+                                    <fa-icon [icon]="['fas','database']" [fixedWidth]="true" class="me-2"></fa-icon>
+                                    Initialize Baseline
+                                    }
+                                </button>
+
+                                <button class="btn btn-outline-danger rounded-3"
+                                    [disabled]="isInitializingMetaTrail() || isClearingMetaTrail() || (!metaTrailAppId() && !metaTrailScope())"
+                                    (click)="clearMetaTrails()">
+                                    @if(isClearingMetaTrail()){
+                                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                    Clearing...
+                                    }@else{
+                                    <fa-icon [icon]="['fas','trash']" [fixedWidth]="true" class="me-2"></fa-icon>
+                                    Clear Records
+                                    }
+                                </button>
+                            </div>
+
+                            @if(!metaTrailAppId() && !metaTrailScope()) {
+                            <div class="small text-warning-emphasis mt-3">
+                                <fa-icon [icon]="['fas','exclamation-triangle']" class="me-1"></fa-icon>
+                                Note: App ID or Scope is required to clear records.
+                            </div>
+                            }
+                        </div>
                     </div>
                 </ng-template>
             </li>
         </ul>
     </div>
 
-    <div [ngbNavOutlet]="nav" class="p-2 border-start border-end border-bottom border-1-5"></div>
+    <div [ngbNavOutlet]="nav" class="pt-3"></div>
     }@else {
     <div class="alert alert-danger">
         <strong>Warning:</strong> You are not authorized to access this area. Please contact your administrator.
@@ -302,7 +432,8 @@
             <div class="form">
                 <div class="form-group mb-3">
                     <label class="form-label">Group *</label>
-                    <select class="form-select" name="userFromApp" disabled [(ngModel)]="editPropsData.group" required>
+                    <select class="form-select" name="userFromApp" #propsGroup="ngModel" disabled
+                        [(ngModel)]="editPropsData.group" required>
                         <option value="platform">Platform</option>
                         <option value="app.prop">application.properties</option>
                     </select>

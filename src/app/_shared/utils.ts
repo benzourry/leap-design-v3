@@ -531,6 +531,20 @@ export function loadScript(src, callback, error) {
 }
 
 
+/**
+ * Splits the free-text `searchText` route param out of the filter params, so it is sent as the
+ * dedicated `searchText` API parameter instead of being merged into the `filters` JSON.
+ * Returns `searchText` as `undefined` when the route does not carry one, so callers can keep the
+ * value the user already typed.
+ */
+export function splitSearchTextParam(param: any): { filters: any; searchText?: string } {
+  const { searchText, ...filters } = param ?? {};
+  return {
+    filters,
+    searchText: searchText === undefined || searchText === null ? undefined : String(searchText)
+  };
+}
+
 export function deepEqual(a: any, b: any): boolean {
   if (a === b) return true;
 

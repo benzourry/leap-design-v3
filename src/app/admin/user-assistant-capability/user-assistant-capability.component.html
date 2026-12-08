@@ -36,27 +36,50 @@
     <strong>Warning:</strong> You are in the platform management area. Please proceed with caution.
   </div>
 
-  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-    <div>
-      <h4 class="mb-1">Assistant Capabilities</h4>
-      <div class="small text-body-secondary">
-        Capabilities are the actions the user assistant may perform. They are published to app designers,
-        who grant them per application.
-      </div>
+  <div class="mb-3">
+    <h4 class="mb-1 d-flex align-items-center gap-2">
+      <fa-icon [icon]="['fas','robot']" [fixedWidth]="true"></fa-icon>
+      Assistant Capabilities
+    </h4>
+    <div class="small text-body-secondary">
+      Capabilities are the actions the user assistant may perform. They are published to app designers,
+      who grant them per application.
     </div>
-    <button class="btn btn-primary rounded-3" (click)="newCapability()">
-      <fa-icon [icon]="['fas','plus']" class="me-2"></fa-icon>New capability
-    </button>
   </div>
 
-  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-    <input type="search" class="form-control form-control-sm rounded-pill" style="max-width: 22rem"
-      placeholder="Search capabilities..." [ngModel]="searchText()"
-      (ngModelChange)="searchText.set($event)" [ngModelOptions]="{standalone: true}">
-    <span class="badge text-bg-secondary">{{ capabilities().length }} total</span>
-    <span class="badge text-bg-success">{{ enabledCount() }} enabled</span>
-    <span class="badge text-bg-light text-body border">{{ customCount() }} custom</span>
+  <div class="toolbar d-flex flex-wrap align-items-stretch position-relative gap-1 mb-3">
+    <button type="button" class="btn btn-primary bg-gradient shadow-sm px-2 flex-shrink-0"
+      (click)="newCapability()">
+      <fa-icon [icon]="['fas','plus']" [fixedWidth]="true"></fa-icon>
+      <span class="d-none d-sm-inline ms-1">New</span>
+    </button>
+
+    <input type="search" id="search_assistant_caps"
+      class="search-icon bg-body rounded-2 flex-grow-1 normal min-w-0" placeholder="Filter list"
+      [ngModel]="searchText()" (ngModelChange)="searchText.set($event)"
+      [ngModelOptions]="{standalone: true}">
+
+    <div class="btn-group align-items-center flex-wrap" role="group">
+      @for (option of statusOptions; track option.value) {
+      <input class="btn-check" type="radio" [id]="'cap-filter-' + option.value" [value]="option.value"
+        name="capStatusFilter" [checked]="statusFilter() === option.value"
+        (change)="statusFilter.set(option.value)">
+      <label [for]="'cap-filter-' + option.value"
+        class="btn border-0 d-flex align-items-center m-0 px-2 text-nowrap"
+        [class.text-primary]="statusFilter() === option.value" [class.fw-bold]="statusFilter() === option.value"
+        [class.text-body-secondary]="statusFilter() !== option.value">{{ option.label }}</label>
+      }
+    </div>
   </div>
+
+  <div>
+    <div class="d-flex flex-wrap align-items-center gap-3 small text-body-secondary px-2 pb-3">
+      <div>Total: <span class="text-body fw-medium">{{ capabilities().length }}</span></div>
+      <div>Shown: <span class="text-body fw-medium">{{ filtered().length }}</span></div>
+      <div>Enabled: <span class="text-body fw-medium">{{ counts().enabled }}</span></div>
+      <div>Built-in: <span class="text-body fw-medium">{{ counts().builtin }}</span></div>
+      <div>Custom: <span class="text-body fw-medium">{{ counts().custom }}</span></div>
+    </div>
 
   @if (error()) {
   <div class="alert alert-danger shadow-sm d-flex justify-content-between align-items-center">
@@ -65,17 +88,18 @@
   </div>
   }
 
-  @if (editorOpen()) {
-  <div class="card shadow-sm mb-3">
-    <div class="card-body">
-      <h6 class="card-title mb-3">
-        {{ editingKey() ? 'Edit capability ' + editingKey() : 'New capability' }}
-        @if (editingBuiltin()) {
-        <span class="badge text-bg-light text-body border ms-2">built-in</span>
-        }
-      </h6>
+<ng-template #editorTpl let-c="close" let-d="dismiss">
+  <div class="modal-header">
+    <h4 class="modal-title">
+      {{ editingKey() ? 'Edit capability ' + editingKey() : 'New capability' }}
+      @if (editingBuiltin()) {
+      <span class="badge text-bg-light text-body border ms-2">built-in</span>
+      }
+    </h4>
+  </div>
 
-      <form #form="ngForm" (ngSubmit)="save(form)" novalidate>
+  <form #form="ngForm" (ngSubmit)="c(buildPayload())" novalidate>
+    <div class="modal-body">
         <div class="row g-3">
           <div class="col-12 col-md-6">
             <label class="form-label" for="capKey">Key</label>
@@ -210,106 +234,142 @@
             </div>
           </div>
         </div>
-
-        <div class="d-flex gap-2 mt-3">
-          <button type="submit" class="btn btn-primary rounded-3" [disabled]="form.invalid || saving()">
-            <fa-icon [icon]="['fas','save']" class="me-2"></fa-icon>
-            {{ saving() ? 'Saving...' : 'Save' }}
-          </button>
-          <button type="button" class="btn btn-outline-secondary rounded-3" [disabled]="saving()"
-            (click)="cancel()">Cancel</button>
-        </div>
-      </form>
     </div>
-  </div>
-  }
+
+    <div class="modal-footer justify-content-between">
+      <button type="button" class="btn btn-round" (click)="d()">Close</button>
+      <button type="submit" class="btn btn-round btn-primary" [disabled]="form.invalid">
+        <fa-icon [icon]="['fas','save']" [fixedWidth]="true"></fa-icon>
+        {{ editingKey() ? 'Save Capability' : 'Add Capability' }}
+      </button>
+    </div>
+  </form>
+</ng-template>
 
   @if (loading()) {
-  <div class="text-body-secondary p-3">
+  <div class="p-4 text-body-secondary text-center">
     <fa-icon [icon]="['fas','spinner']" [spin]="true" class="me-2"></fa-icon>Loading capabilities...
   </div>
   } @else if (filtered().length === 0) {
-  <div class="alert alert-light border text-body-secondary">
-    No capability matches the current search.
+  <div class="p-4 text-center">
+    <fa-icon [icon]="['fas','robot']" size="2x" class="mb-2 opacity-50"></fa-icon>
+    <div class="fw-semibold">No capability found</div>
+    <div class="small text-body-secondary mb-3">
+      @if (capabilities().length === 0) {
+      The capability catalog is empty.
+      } @else {
+      Nothing matches the current search or filter.
+      }
+    </div>
+    @if (capabilities().length > 0) {
+    <button class="btn btn-sm btn-outline-secondary rounded-3" (click)="resetFilters()">
+      Clear filters
+    </button>
+    }
   </div>
   } @else {
-  <div class="table-responsive">
-    <table class="table table-sm table-hover align-middle">
-      <thead>
-        <tr>
-          <th scope="col" style="min-width: 12rem">Key</th>
-          <th scope="col">Group</th>
-          <th scope="col">Label</th>
-          <th scope="col">Kind</th>
-          <th scope="col">Resource types</th>
-          <th scope="col">Requires</th>
-          <th scope="col">Routes</th>
-          <th scope="col" class="text-end">Order</th>
-          <th scope="col" class="text-center">Enabled</th>
-          <th scope="col" class="text-end">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (row of filtered(); track row.key) {
-        <tr [ngClass]="{ 'text-body-secondary': !row.enabled }">
-          <td>
-            <span class="font-monospace">{{ row.key }}</span>
-            @if (row.builtin) {
-            <span class="badge text-bg-light text-body border ms-2">built-in</span>
-            }
-          </td>
-          <td>{{ row.group }}</td>
-          <td>{{ row.label }}</td>
-          <td><span class="badge text-bg-secondary">{{ row.kind }}</span></td>
-          <td>
-            @for (type of row.resourceTypes ?? []; track type) {
-            <span class="badge text-bg-light text-body border me-1">{{ type }}</span>
-            }
-          </td>
-          <td>
-            @for (key of row.requires ?? []; track key) {
-            <span class="badge text-bg-light text-body border font-monospace me-1">{{ key }}</span>
-            }
-          </td>
-          <td>
-            @for (route of row.routes ?? []; track route.template) {
-            <span class="badge text-bg-light text-body border me-1" [attr.title]="route.template">
-              {{ route.resourceType }} · {{ route.label }}
-            </span>
-            }
-            @if (!row.routes?.length) {
-            <span class="text-body-secondary small">-</span>
-            }
-          </td>
-          <td class="text-end">{{ row.sortOrder }}</td>
-          <td class="text-center">
-            <div class="form-check form-switch d-inline-block">
-              <input class="form-check-input" type="checkbox" [checked]="row.enabled"
-                [disabled]="saving()" (change)="toggleEnabled(row)"
-                [attr.aria-label]="'Enable ' + row.key">
+  <div class="d-flex flex-column gap-4 pb-2">
+    @for (section of grouped(); track section.group) {
+    <div>
+      <div class="d-flex align-items-center gap-2 mb-2">
+        <span class="text-uppercase text-body-secondary fw-semibold small text-nowrap">{{ section.group }}</span>
+        <span class="badge rounded-pill bg-body-tertiary text-body-secondary border fw-normal">
+          {{ section.rows.length }}
+        </span>
+        <div class="border-top flex-grow-1 opacity-25"></div>
+      </div>
+
+      <div class="d-flex flex-column gap-2">
+        @for (row of section.rows; track row.key) {
+        <div class="card border-0 shadow-sm rounded-3" [class.opacity-75]="!row.enabled">
+          <div class="card-body p-3">
+            <div class="d-flex flex-wrap align-items-start gap-3">
+              <div class="flex-grow-1 min-w-0">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <span class="font-monospace fw-semibold">{{ row.key }}</span>
+                  <span [class]="kindBadgeClass(row.kind)">{{ row.kind }}</span>
+                  @if (row.builtin) {
+                  <span class="badge rounded-pill bg-body-tertiary text-body-secondary border fw-normal">built-in</span>
+                  }
+                  @if (!row.enabled) {
+                  <span class="badge rounded-pill bg-body-tertiary text-body-secondary border fw-normal">disabled</span>
+                  }
+                  <span class="text-body-secondary small" title="Sort order">#{{ row.sortOrder }}</span>
+                </div>
+
+                <div class="mt-1">{{ row.label }}</div>
+
+                <div class="d-flex flex-wrap align-items-center gap-3 mt-2">
+                  @if (row.resourceTypes?.length) {
+                  <div class="d-flex flex-wrap align-items-center gap-1">
+                    <span class="text-body-secondary small">Screens</span>
+                    @for (type of row.resourceTypes; track type) {
+                    <span class="badge rounded-pill bg-body-tertiary text-body-secondary border fw-normal">{{ type }}</span>
+                    }
+                  </div>
+                  }
+                  @if (row.requires?.length) {
+                  <div class="d-flex flex-wrap align-items-center gap-1">
+                    <span class="text-body-secondary small">Requires</span>
+                    @for (key of row.requires; track key) {
+                    <span class="badge rounded-pill bg-body-tertiary text-body-secondary border fw-normal font-monospace">
+                      {{ key }}
+                    </span>
+                    }
+                  </div>
+                  }
+                  @if (row.routes?.length) {
+                  <div class="d-flex flex-wrap align-items-center gap-1">
+                    <span class="text-body-secondary small">Routes</span>
+                    @for (route of row.routes; track route.template) {
+                    <span class="badge rounded-pill bg-body-tertiary text-body-secondary border fw-normal"
+                      [attr.title]="route.template">
+                      {{ route.resourceType }} · {{ route.label }}
+                    </span>
+                    }
+                  </div>
+                  }
+                  @if (!row.resourceTypes?.length && !row.requires?.length && !row.routes?.length) {
+                  <span class="text-body-secondary small">No screen binding or navigation route</span>
+                  }
+                </div>
+              </div>
+
+              <div class="d-flex align-items-center gap-1 ms-auto">
+                <div class="form-check form-switch mb-0 me-1"
+                  [attr.title]="row.enabled ? 'Disable capability' : 'Enable capability'">
+                  <input class="form-check-input" type="checkbox" [checked]="row.enabled"
+                    [disabled]="saving()" (change)="toggleEnabled(row)"
+                    [attr.aria-label]="'Enable ' + row.key">
+                </div>
+                <button class="btn btn-sm btn-outline-secondary rounded-3" (click)="edit(row)"
+                  [attr.aria-label]="'Edit ' + row.key">
+                  <fa-icon [icon]="['fas','pen']"></fa-icon>
+                </button>
+                <button class="btn btn-sm btn-outline-danger rounded-3" (click)="remove(row)"
+                  [disabled]="row.builtin || removing() === row.key"
+                  [attr.title]="row.builtin ? 'Built-in capabilities can only be disabled' : 'Delete capability'"
+                  [attr.aria-label]="'Delete ' + row.key">
+                  @if (removing() === row.key) {
+                  <fa-icon [icon]="['fas','spinner']" [spin]="true"></fa-icon>
+                  } @else {
+                  <fa-icon [icon]="['fas','trash']"></fa-icon>
+                  }
+                </button>
+              </div>
             </div>
-          </td>
-          <td class="text-end text-nowrap">
-            <button class="btn btn-sm btn-outline-secondary rounded-3 me-1" (click)="edit(row)"
-              [attr.aria-label]="'Edit ' + row.key">
-              <fa-icon [icon]="['fas','pen']"></fa-icon>
-            </button>
-            <button class="btn btn-sm btn-outline-danger rounded-3" (click)="remove(row)"
-              [disabled]="row.builtin || removing() === row.key"
-              [attr.title]="row.builtin ? 'Built-in capabilities can only be disabled' : null"
-              [attr.aria-label]="'Delete ' + row.key">
-              <fa-icon [icon]="['fas','trash']"></fa-icon>
-            </button>
-          </td>
-        </tr>
+          </div>
+        </div>
         }
-      </tbody>
-    </table>
+      </div>
+    </div>
+    }
   </div>
 
-  <div class="small text-body-secondary mt-2">
+  <div class="small text-body-secondary mt-3 px-2">
     Built-in capabilities cannot be deleted - the catalog reseeds them on startup. Disable them instead.
   </div>
   }
+  </div>
   }
 </div>

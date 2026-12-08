@@ -273,6 +273,12 @@ export class FormComponent implements OnInit, OnDestroy, ComponentCanDeactivate 
         || (entry?.id ?? null) !== update.entryId || !entry?.data || !formControl?.form) return false;
     const data = mergeAssistantFormData(entry.data, update.data, this.form().sections);
     if (!data) return false;
+    this.form().sections?.forEach(section => {
+      const rows = data[section.code];
+      if (section.type !== 'list' || !Array.isArray(rows)) return;
+      rows.forEach(row => this.evalAllSection(row, section));
+    });
+    this.evalAll(data);
     this.entry.set({ ...entry, data });
     formControl.form.markAsDirty();
     this.filterTabs();

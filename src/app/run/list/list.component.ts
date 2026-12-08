@@ -30,7 +30,7 @@ import { NgbUnixTimestampTimeAdapter } from '../../_shared/service/time-adapter'
 import { SafePipe } from '../../_shared/pipe/safe.pipe';
 import { GroupByPipe } from '../../_shared/pipe/group-by.pipe';
 import { IconSplitPipe } from '../../_shared/pipe/icon-split.pipe';
-import { ServerDate, br2nl, btoaUTF, compileTpl, createProxy, deepEqual, deepMerge, forceModalCd, hashObject, loadScript, nl2br, splitAsList } from '../../_shared/utils';
+import { ServerDate, br2nl, btoaUTF, compileTpl, createProxy, deepEqual, deepMerge, forceModalCd, hashObject, loadScript, nl2br, splitAsList, splitSearchTextParam } from '../../_shared/utils';
 
 import { EntryService } from '../_service/entry.service';
 import { LookupService } from '../_service/lookup.service';
@@ -242,23 +242,26 @@ export class ListComponent implements OnInit, OnDestroy {
 
   effect(() => {
       const startTimestamp = this.runService.$startTimestamp();
-      const param = this.param();
+      const { filters: routeFilters, searchText: routeSearchText } = splitSearchTextParam(this.param());
       const ds = this.dataset();
       const datasetReady = !!ds; 
 
-      const paramChanged = !deepEqual(this._param, param);
+      const paramChanged = !deepEqual(this._param, routeFilters);
       const timeChanged = (this._startTimestamp !== startTimestamp && this.hasConfPresetFilters());
+      // read untracked: typing in the search box must not push the route value back into it
+      const searchTextChanged = untracked(() => routeSearchText !== undefined && routeSearchText !== this.searchText());
       
       const datasetChanged = datasetReady && this._lastDataset !== ds;
 
-      if (paramChanged || timeChanged || datasetChanged) {
-        this._param = param;
+      if (paramChanged || timeChanged || searchTextChanged || datasetChanged) {
+        this._param = routeFilters;
         this._startTimestamp = startTimestamp;
         
         // Changed: Store the object reference
         if (datasetReady) this._lastDataset = ds;
 
         if (this._param?.['$prev$.$id']) this.prevId = this._param['$prev$.$id'];
+        if (routeSearchText !== undefined) this.searchText.set(routeSearchText);
         
         untracked(() => {
           if (ds?.id) {
@@ -269,19 +272,19 @@ export class ListComponent implements OnInit, OnDestroy {
     });
   }
 
+  // `searchText` arrives as a route param (e.g. from the user assistant), not as a filter.
   ngOnInit() {
     this.baseUrl = this.runService.$baseUrl();
     this.preurl = this.runService.$preurl();
     this.accessToken = this.userService.getToken();
 
     // 1. Eagerly initialize params to fix the cache race condition
-    const param = this.param();
-    if (param) {
-      this._param = param;
-      if (this._param?.['$prev$.$id']) {
-        this.prevId = this._param['$prev$.$id'];
-      }
+    const { filters, searchText } = splitSearchTextParam(this.param());
+    this._param = filters;
+    if (this._param?.['$prev$.$id']) {
+      this.prevId = this._param['$prev$.$id'];
     }
+    if (searchText !== undefined) this.searchText.set(searchText);
   }
 
   convertStatusToDisplay(status: any, form: any, root: string) {

@@ -22,15 +22,15 @@
           Drag to pan, pinch or use the controls to zoom. Click a class to highlight its connections.
         </span>
         <div class="btn-group btn-group-sm zoom-controls" role="group" aria-label="Diagram zoom controls">
-          <button type="button" class="btn btn-light zoom-step" aria-label="Zoom out" title="Zoom out"
+          <button type="button" class="btn zoom-step" aria-label="Zoom out" title="Zoom out"
             (click)="zoomBy(-0.2)">
             <fa-icon [icon]="['fas', 'minus']" [fixedWidth]="true"></fa-icon>
           </button>
-          <button type="button" class="btn btn-light zoom-value" aria-label="Reset zoom" title="Reset zoom"
+          <button type="button" class="btn zoom-value" aria-label="Reset zoom" title="Reset zoom"
             (click)="resetZoom()">
             {{ zoomPercent }}%
           </button>
-          <button type="button" class="btn btn-light zoom-step" aria-label="Zoom in" title="Zoom in"
+          <button type="button" class="btn zoom-step" aria-label="Zoom in" title="Zoom in"
             (click)="zoomBy(0.2)">
             <fa-icon [icon]="['fas', 'plus']" [fixedWidth]="true"></fa-icon>
           </button>

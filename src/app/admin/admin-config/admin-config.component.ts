@@ -2,10 +2,10 @@ import { NgClass, PlatformLocation } from '@angular/common';
 import { Component, OnInit, ChangeDetectionStrategy, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { base, baseApi, domainBase } from '../../_shared/constant.service';
+import { base, domainBase } from '../../_shared/constant.service';
 import { PlatformService } from '../../service/platform.service';
 import { FormsModule } from '@angular/forms';
-import { NgbModal, NgbNavItem, NgbNavModule } from '@ng-bootstrap/ng-bootstrap';
+import { NgbModal, NgbNavModule } from '@ng-bootstrap/ng-bootstrap';
 import { FilterPipe } from '../../_shared/pipe/filter.pipe';
 import { ToastService } from '../../_shared/service/toast-service';
 import { UserService } from '../../_shared/service/user.service';
@@ -21,9 +21,7 @@ import { NgCmComponent } from '../../_shared/component/ng-cm/ng-cm.component';
 })
 export class AdminConfigComponent implements OnInit {
 
-  baseApi: string = baseApi;  
   base: string = base;
-  domainBase: string = domainBase;
 
   bgClassName: string = domainBase.replace(/\./g, '-');
   
@@ -32,7 +30,6 @@ export class AdminConfigComponent implements OnInit {
   platformProps = signal<any[]>([]);
   appGroups = signal<any[]>([]);
 
-  searchText = signal<string>("");
   appPropsFilter = signal<string>("");
   playtformPropsFilter = signal<string>("");
   appGroupsFilter = signal<string>("");
@@ -53,6 +50,10 @@ export class AdminConfigComponent implements OnInit {
 
   hasMoreThanTenLines(value: unknown): boolean {
     return String(value ?? '').split(/\r\n|\r|\n/).length > 10;
+  }
+
+  countDisabled(items: any[] | null | undefined): number {
+    return (items ?? []).filter(item => !item?.enabled).length;
   }
 
   isPropValueExpanded(item: any): boolean {

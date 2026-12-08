@@ -1,4 +1,4 @@
-import { compileTpl, getFieldErrorMessages, getMermaidTheme } from './utils';
+import { compileTpl, getFieldErrorMessages, getMermaidTheme, splitSearchTextParam } from './utils';
 
 describe('getFieldErrorMessages date range errors', () => {
   const field = { label: 'Date', v: {} };
@@ -84,5 +84,23 @@ describe('getMermaidTheme', () => {
 
   it('uses Mermaid default theme when the application theme is light', () => {
     expect(getMermaidTheme()).toBe('default');
+  });
+});
+
+describe('splitSearchTextParam', () => {
+  it('moves searchText out of the filters payload', () => {
+    const { filters, searchText } = splitSearchTextParam({ '$.name~contain': 'ali', searchText: 'invoice acme' });
+
+    expect(searchText).toBe('invoice acme');
+    expect(filters).toEqual({ '$.name~contain': 'ali' });
+  });
+
+  it('keeps the typed value when the route carries no searchText', () => {
+    expect(splitSearchTextParam({ '$.name~contain': 'ali' }).searchText).toBeUndefined();
+    expect(splitSearchTextParam(null)).toEqual({ filters: {}, searchText: undefined });
+  });
+
+  it('clears the search box when the route passes an empty searchText', () => {
+    expect(splitSearchTextParam({ searchText: '' }).searchText).toBe('');
   });
 });

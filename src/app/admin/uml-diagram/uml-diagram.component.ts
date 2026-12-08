@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, OnInit, ViewChild, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, OnInit, ViewChild, effect, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
@@ -8,6 +8,8 @@ import mermaid from 'mermaid';
 import { DatasetService } from '../../service/dataset.service';
 import { FormService } from '../../service/form.service';
 import { LookupService } from '../../run/_service/lookup.service';
+import { getMermaidTheme } from '../../_shared/utils';
+import { ThemeService } from '../../_shared/service/theme.service';
 import {
   buildUmlClassDiagram,
   getUmlFormActionMarker,
@@ -41,10 +43,22 @@ export class UmlDiagramComponent implements OnInit {
   private readonly formService = inject(FormService);
   private readonly lookupService = inject(LookupService);
   private readonly datasetService = inject(DatasetService);
+  private readonly themeService = inject(ThemeService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
 
   private diagramElement?: ElementRef<HTMLElement>;
+  private renderedTheme?: 'dark' | 'default';
+
+  constructor() {
+    // Mermaid bakes its theme colors into the SVG, so redraw when the app theme changes.
+    effect(() => {
+      this.themeService.currentTheme();
+      if (this.diagramSource && this.renderedTheme !== getMermaidTheme()) {
+        void this.renderDiagram();
+      }
+    });
+  }
 
   @ViewChild('diagramContainer')
   set diagramContainer(element: ElementRef<HTMLElement> | undefined) {
@@ -261,8 +275,10 @@ export class UmlDiagramComponent implements OnInit {
 
   async printDiagram(): Promise<void> {
     this.expandedFormIds = new Set(this.formsWithMoreFields.map(form => form.id));
-    await this.rebuildDiagram();
+    // Paper is always white, so print with the light Mermaid theme and restore afterwards.
+    await this.rebuildDiagram('default');
     window.print();
+    if (getMermaidTheme() === 'dark') await this.rebuildDiagram();
   }
 
   private selectClass(classId: string): void {
@@ -371,7 +387,7 @@ export class UmlDiagramComponent implements OnInit {
     }
   }
 
-  private async rebuildDiagram(): Promise<void> {
+  private async rebuildDiagram(theme?: 'dark' | 'default'): Promise<void> {
     this.diagramSource = buildUmlClassDiagram(
       this.forms,
       this.lookups,
@@ -379,7 +395,7 @@ export class UmlDiagramComponent implements OnInit {
       this.expandedFormIds
     );
     this.cdr.markForCheck();
-    await this.renderDiagram();
+    await this.renderDiagram(theme);
   }
 
   private clampZoom(value: number): number {
@@ -390,7 +406,7 @@ export class UmlDiagramComponent implements OnInit {
     return Math.max(1, Math.hypot(first.x - second.x, first.y - second.y));
   }
 
-  private async renderDiagram(): Promise<void> {
+  private async renderDiagram(theme: 'dark' | 'default' = getMermaidTheme()): Promise<void> {
     const sequence = ++this.renderSequence;
     const source = this.diagramSource;
     if (!source || !this.diagramElement) return;
@@ -398,6 +414,7 @@ export class UmlDiagramComponent implements OnInit {
     try {
       mermaid.initialize({
         startOnLoad: false,
+        theme,
         layout: 'dagre',
         class: {
           defaultRenderer: 'dagre-wrapper',
@@ -408,6 +425,7 @@ export class UmlDiagramComponent implements OnInit {
       });
       const { svg } = await mermaid.render(`uml_diagram_${this.appId}_${sequence}`, source);
       if (sequence !== this.renderSequence || !this.diagramElement) return;
+      this.renderedTheme = theme;
       this.diagramElement.nativeElement.innerHTML = svg;
       this.bindDiagramInteractions();
     } catch (error) {
