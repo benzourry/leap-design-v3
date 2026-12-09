@@ -165,13 +165,16 @@ export class LookupComponent implements OnInit {
         return rval;
     }
 
-    lookupListMap = signal<any>({});
+    lookupListMap = signal<Record<number, unknown[]>>({});
+    private lookupOptionsRequest = 0;
 
     fieldsAsList = (str: string) => {
         var rval = [];
         var arr = str ? str.split(',') : [];
 
-        let lookupListMap = {}
+        const request = ++this.lookupOptionsRequest;
+        const requestedIds = new Set<number>();
+        this.lookupListMap.set({});
         arr.forEach(r => {
             var h = r.split("@");
             let g = h[0].split(":");
@@ -179,16 +182,25 @@ export class LookupComponent implements OnInit {
             const type = g[1]?.trim();
             const isLookupType = ['lookup', 'multiplelookup'].includes(type);
 
-            if (g.length > 2 && isLookupType){
-                let lookupId = +g[2].trim();
-                this.lookupService.getEntryList(lookupId, {size:9999})
-                  .pipe(takeUntilDestroyed(this.destroyRef))
-                  .subscribe({
-                    next: (res) => {            
-                        this.lookupListMap[lookupId] = res.content;
-                        this.cdr.detectChanges();
-                    }, error: (error) => {}
-                })
+            if (g.length > 2 && isLookupType) {
+                const lookupId = +g[2].trim();
+                if (!requestedIds.has(lookupId)) {
+                    requestedIds.add(lookupId);
+                    this.lookupService.getEntryList(lookupId, {size:9999})
+                      .pipe(takeUntilDestroyed(this.destroyRef))
+                      .subscribe({
+                        next: (res) => {
+                            if (request === this.lookupOptionsRequest) {
+                                this.lookupListMap.update(current => ({ ...current, [lookupId]: res.content }));
+                            }
+                        },
+                        error: () => {
+                            if (request === this.lookupOptionsRequest) {
+                                this.toastService.show(`Failed to load lookup options for ${lookupId}`, { classname: 'bg-danger text-light' });
+                            }
+                        }
+                      });
+                }
             }
               
             rval.push({
@@ -198,7 +210,6 @@ export class LookupComponent implements OnInit {
                       g.length > 2 && isLookupType ? +g[2].trim() : []
             });
         })
-        this.lookupListMap.set(lookupListMap);
         return rval;
     }
 
@@ -245,7 +256,6 @@ export class LookupComponent implements OnInit {
         return false; 
     });
 
-    lookupDataFields = computed(()=>this.lookup().dataEnabled ? this.fieldsAsList(this.lookup().dataFields) : []);
     mapDataFields = computed(()=>this.lookup().dataEnabled ? this.fieldsAsMap(this.lookup().dataFields) : {});
     
     requestParams = signal<any>({});
