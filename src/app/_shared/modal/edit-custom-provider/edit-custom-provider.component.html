@@ -104,7 +104,7 @@
 
         <!-- ICON TAB -->
         <li ngbNavItem>
-          <a ngbNavLink>Icon 
+          <a ngbNavLink>Icon <span class="text-danger">*</span>
             @if (_provider.icon) {
               <fa-icon [icon]="_provider.icon|iconSplit" [fixedWidth]="true"></fa-icon>
             }
@@ -112,11 +112,14 @@
           <ng-template ngbNavContent>
             <div class="single-pane p-3">
               @defer (on immediate) {
-                <app-icon-picker [(model)]="_provider.icon" [showNone]="true"></app-icon-picker>
+                <app-icon-picker [(model)]="_provider.icon" [showNone]="false"></app-icon-picker>
               } @loading {
                 <div role="status">Loading icons...</div>
               } @error {
                 <div class="text-danger" role="alert">Unable to load icons. Reload the page and try again.</div>
+              }
+              @if (!_provider.icon) {
+                <div class="form-text text-danger">Select an icon for this provider.</div>
               }
             </div>
           </ng-template>
@@ -129,7 +132,7 @@
 
   <div class="modal-footer justify-content-between border-0">
     <button type="button" class="btn btn-round" (click)="dismiss()()">Cancel</button>
-    <button type="button" class="btn btn-round btn-primary" [disabled]="editProviderForm.invalid" (click)="done(_provider)">
+    <button type="button" class="btn btn-round btn-primary" [disabled]="editProviderForm.invalid || !_provider.icon" (click)="done(_provider)">
       <fa-icon [icon]="['fas','save']" [fixedWidth]="true"></fa-icon> Save Provider
     </button>
   </div>

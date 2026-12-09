@@ -1,7 +1,7 @@
 import { Component, OnInit, input, model, ChangeDetectorRef, inject, signal, DestroyRef, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AppService } from '../../../service/app.service';
-import { NgbNav, NgbNavItem, NgbNavItemRole, NgbNavLink, NgbNavLinkBase, NgbNavContent, NgbNavOutlet, NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { NgbNav, NgbNavItem, NgbNavItemRole, NgbNavLink, NgbNavLinkBase, NgbNavContent, NgbNavOutlet, NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { baseApi, domainBase, OAUTH } from '../../constant.service';
 import { ScreenService } from '../../../service/screen.service';
 import { of } from 'rxjs';
@@ -16,6 +16,14 @@ import { ChangeDetectionStrategy } from '@angular/core';
 import { EditCustomProviderComponent } from '../edit-custom-provider/edit-custom-provider.component';
 import { FormService } from '../../../service/form.service';
 import { newPrivacyId, newPrivacySettings, PrivacySettings } from '../../privacy';
+import { normalizeSigninProviders, parseSigninIcon, SigninProvider, SIGNIN_PROVIDERS } from '../../signin';
+import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
+import type { IconProp } from '@fortawesome/fontawesome-svg-core';
+
+export interface SigninTile extends SigninProvider {
+  custom?: boolean;
+  source?: any;
+}
 
 @Component({
   selector: 'app-app-edit',
@@ -23,7 +31,7 @@ import { newPrivacyId, newPrivacySettings, PrivacySettings } from '../../privacy
   styleUrls: ['./app-edit.component.scss'],
   imports: [FormsModule, NgbNav, NgbNavItem, NgbNavItemRole, NgbNavLink, NgbNavLinkBase, 
     NgbNavContent, NgOptimizedImage, FaIconComponent, UniqueAppPathDirective, NgCmComponent, NgbNavOutlet,
-    EditCustomProviderComponent],
+    EditCustomProviderComponent, DragDropModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AppEditComponent implements OnInit {
@@ -58,6 +66,10 @@ export class AppEditComponent implements OnInit {
   private initialPrivacy: string;
   editProviderData: any = {}; // <-- Hold data for the new provider
 
+  readonly signinProviders = SIGNIN_PROVIDERS;
+  providerSearch = '';
+  private providerPickerRef?: NgbModalRef;
+
   themes: any[] = [
     { name: "BarBlue", color: "#0747a6" },
     { name: "Dark", color: "#212529" },
@@ -89,6 +101,7 @@ export class AppEditComponent implements OnInit {
   appGroups = signal<any[]>([]);
 
   liveReviewTpl = viewChild('liveReviewTpl');
+  editProviderTpl = viewChild('editProviderTpl');
 
   onLiveToggle(live: boolean) {
     this.liveSwitch = live;
@@ -143,11 +156,7 @@ export class AppEditComponent implements OnInit {
       this._data.x = {};
     }
     this.initialPrivacy = JSON.stringify(this._data.x.leapPrivacyV1 ?? null);
-
-    // Default ensure standard string arrays initialization 
-    if (!this._data.enabledSignin) {
-      this._data.enabledSignin = [];
-    }
+    normalizeSigninProviders(this._data);
 
     this.loadPages();
     this.loadScreen();
@@ -202,22 +211,130 @@ export class AppEditComponent implements OnInit {
       });
   }
 
-  hasCustomProvider(regId: string): boolean {
-    return this._data.enabledSignin?.includes(regId) || false;
+  get enabledSignin(): string[] {
+    return Array.isArray(this._data.enabledSignin) ? this._data.enabledSignin : [];
   }
 
-  toggleCustomProvider(regId: string, checked: boolean) {
-    if (!this._data.enabledSignin) {
-      this._data.enabledSignin = [];
+  get signinTiles(): SigninTile[] {
+    return this.enabledSignin
+      .map(key => this.resolveSigninProvider(key))
+      .filter((tile): tile is SigninTile => !!tile);
+  }
+
+  private resolveSigninProvider(key: string): SigninTile | null {
+    const builtin = SIGNIN_PROVIDERS.find(provider => provider.key === key);
+    if (builtin) {
+      return this.isProviderAllowed(builtin) ? { ...builtin } : null;
     }
 
-    if (checked) {
-      if (!this._data.enabledSignin.includes(regId)) {
-        this._data.enabledSignin.push(regId);
-      }
-    } else {
-      this._data.enabledSignin = this._data.enabledSignin.filter((id: string) => id !== regId);
+    const custom = this.customProviders().find(provider => provider.registrationId === key);
+    if (custom) {
+      return {
+        key,
+        name: custom.clientName || key,
+        icon: parseSigninIcon(custom.icon),
+        custom: true,
+        source: custom
+      };
     }
+
+    return { key, name: key, icon: ['fas', 'id-card'] as IconProp };
+  }
+
+  private isProviderAllowed(provider: SigninProvider): boolean {
+    return !provider.restricted || this.checkLogin(provider.key);
+  }
+
+  isProviderAdded(key: string): boolean {
+    return this.enabledSignin.includes(key);
+  }
+
+  filteredBuiltinProviders(): SigninProvider[] {
+    const query = this.providerSearch.trim().toLowerCase();
+    return SIGNIN_PROVIDERS.filter(provider =>
+      this.isProviderAllowed(provider) && (!query || provider.name.toLowerCase().includes(query))
+    );
+  }
+
+  filteredCustomProviders(): any[] {
+    const query = this.providerSearch.trim().toLowerCase();
+    return this.customProviders().filter(provider =>
+      provider.registrationId &&
+      (!query || (provider.clientName || '').toLowerCase().includes(query))
+    );
+  }
+
+  showCustomProviderOption(): boolean {
+    if (!this._data.id) return false;
+    const query = this.providerSearch.trim().toLowerCase();
+    return !query || 'custom oauth2'.includes(query);
+  }
+
+  addSigninProvider(key: string) {
+    if (!key || this.isProviderAdded(key)) return;
+    this._data.enabledSignin = [...this.enabledSignin, key];
+    this.cdr.markForCheck();
+  }
+
+  addBuiltinProvider(key: string) {
+    this.addSigninProvider(key);
+    this.providerPickerRef?.close();
+  }
+
+  addExistingCustomProvider(provider: any) {
+    this.addSigninProvider(provider?.registrationId);
+    this.providerPickerRef?.close();
+  }
+
+  removeSigninProvider(key: string, event?: Event) {
+    event?.stopPropagation();
+    this._data.enabledSignin = this.enabledSignin.filter(id => id !== key);
+    this.cdr.markForCheck();
+  }
+
+  moveSigninProvider(key: string, direction: number, event?: Event) {
+    event?.stopPropagation();
+    const list = [...this.enabledSignin];
+    const index = list.indexOf(key);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= list.length) return;
+    [list[index], list[target]] = [list[target], list[index]];
+    this._data.enabledSignin = list;
+    this.cdr.markForCheck();
+  }
+
+  editCustomProvider(provider: any, event?: Event) {
+    event?.stopPropagation();
+    this.openCustomProvider(provider);
+  }
+
+  openProviderPicker(content: any) {
+    this.providerSearch = '';
+    this.providerPickerRef = this.modalService.open(content, {
+      size: 'md',
+      centered: true,
+      ariaLabelledBy: 'provider-picker-title'
+    });
+    this.providerPickerRef.result.then(
+      result => {
+        if (result === 'custom') this.openCustomProvider();
+      },
+      () => {}
+    );
+  }
+
+  chooseCustomProvider() {
+    this.providerPickerRef?.close('custom');
+  }
+
+  dropSigninProvider(event: CdkDragDrop<SigninTile[]>) {
+    const tiles = [...this.signinTiles];
+    moveItemInArray(tiles, event.previousIndex, event.currentIndex);
+    const order = tiles.map(tile => tile.key);
+    // Keys that resolved to no tile (e.g. gated providers) are kept, just moved to the end.
+    const hidden = this.enabledSignin.filter(key => !order.includes(key));
+    this._data.enabledSignin = [...order, ...hidden];
+    this.cdr.markForCheck();
   }
 
   uploadLogo($event: any) {
@@ -242,30 +359,32 @@ export class AppEditComponent implements OnInit {
     }
   }
 
-  addCustomProvider(content: any) {
-    this.editProviderData = {}; // Reset payload for a new provider
-    
+  openCustomProvider(provider?: any) {
+    const content = this.editProviderTpl();
+    if (!content) return;
+
+    // Reset for a new provider, or load the existing configuration for editing
+    this.editProviderData = provider ? { ...provider } : {};
+
     this.modalService.open(content, { size: 'lg', backdrop: 'static' })
       .result.then(res => {
-        // Save the new provider via API
         this.appService.saveCustomProvider(this._data.id, res)
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe({
             next: (savedProvider: any) => {
-              // Fallback to res.registrationId if backend doesn't return the entire object
-              const regId = savedProvider?.registrationId || res.registrationId;
-              
-              // Refresh the list to show the new option
+              const saved = savedProvider && typeof savedProvider === 'object'
+                ? { ...res, ...savedProvider }
+                : res;
+              const regId = saved.registrationId;
+
+              // Keep the tile in sync right away, then refresh from the server
+              this.customProviders.update(list => [
+                ...list.filter(item => item.id !== saved.id && item.registrationId !== regId),
+                saved
+              ]);
               this.loadCustomProviders();
-              
-              // Automatically check the box by pushing it to enabledSignin
-              if (!this._data.enabledSignin) {
-                this._data.enabledSignin = [];
-              }
-              if (regId && !this._data.enabledSignin.includes(regId)) {
-                this._data.enabledSignin.push(regId);
-              }
-              
+
+              this.addSigninProvider(regId);
               this.cdr.markForCheck();
             }
           });
@@ -319,6 +438,7 @@ export class AppEditComponent implements OnInit {
   }
 
   done(data: any) {
+    if (data) normalizeSigninProviders(data);
     if (this.privacy && JSON.stringify(this.privacy) !== this.initialPrivacy) {
       const previous: PrivacySettings | null = JSON.parse(this.initialPrivacy);
       if (previous?.version) {
@@ -339,6 +459,7 @@ export class AppEditComponent implements OnInit {
   toHyphen = toHyphen; 
   toSpaceCase = toSpaceCase; 
   getHost = () => window.location.host;
+  parseSigninIcon = parseSigninIcon;
 
   domainBase = domainBase;
 

@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { Component, forwardRef, input } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { NgbModal, NgbModalRef, NgbNavConfig } from '@ng-bootstrap/ng-bootstrap';
@@ -11,7 +12,7 @@ import { ScreenService } from '../../../service/screen.service';
 import { FormService } from '../../../service/form.service';
 import { NgCmComponent } from '../../component/ng-cm/ng-cm.component';
 import { SharedModule } from '../../shared.module';
-import { AppEditComponent } from './app-edit.component';
+import { AppEditComponent, SigninTile } from './app-edit.component';
 
 @Component({
   selector: 'app-cm',
@@ -87,10 +88,10 @@ describe('AppEditComponent', () => {
     expect(getComputedStyle(pane).overflowY).toBe('visible');
   });
 
-  it('updates layout, sign-in tiles, and live review state', async () => {
+  it('updates layout and live review state', async () => {
     spyOn(TestBed.inject(NgbModal), 'open')
       .and.returnValue({ result: Promise.resolve(true) } as NgbModalRef);
-    for (const id of ['topnav', 'useGoogle', 'p_corp', 'appXLive']) {
+    for (const id of ['topnav', 'appXLive']) {
       host.querySelector<HTMLInputElement>(`#${id}`)!.click();
       fixture.detectChanges();
     }
@@ -98,10 +99,74 @@ describe('AppEditComponent', () => {
     fixture.detectChanges();
     const data = fixture.componentInstance._data;
     expect(data.layout).toBe('topnav');
-    expect(data.useGoogle).toBeTrue();
-    expect(data.enabledSignin).toContain('corp');
     expect(fixture.componentInstance.isReviewPending).toBeTrue();
     expect(host.querySelector('.alert-warning')).not.toBeNull();
+  });
+
+  it('adds, reorders and removes sign-in providers from the tile row', () => {
+    const component = fixture.componentInstance;
+    expect(component._data.enabledSignin).toEqual([]);
+    expect(host.querySelectorAll('.signin-tiles > .provider-tile').length).toBe(0);
+    expect(host.querySelectorAll('.add-provider-tile').length).toBe(1);
+
+    component.addBuiltinProvider('google');
+    component.addExistingCustomProvider({ registrationId: 'corp' });
+    fixture.detectChanges();
+
+    const tileNames = () => Array.from(
+      host.querySelectorAll<HTMLElement>('.signin-tiles > .provider-tile .tile-name')
+    ).map(name => name.textContent?.trim());
+    expect(tileNames()).toEqual(['Google Account', 'Corp SSO']);
+    expect(component._data.enabledSignin).toEqual(['google', 'corp']);
+    // Only custom providers can be edited
+    expect(host.querySelectorAll('.tile-edit-btn').length).toBe(1);
+
+    // The first tile's move-right button swaps it with the next tile
+    host.querySelectorAll<HTMLButtonElement>('.tile-toolbar .tile-action-btn')[1]!.click();
+    fixture.detectChanges();
+    expect(component._data.enabledSignin).toEqual(['corp', 'google']);
+    expect(tileNames()).toEqual(['Corp SSO', 'Google Account']);
+
+    host.querySelector<HTMLButtonElement>('.tile-remove-btn')!.click();
+    fixture.detectChanges();
+    expect(component._data.enabledSignin).toEqual(['google']);
+    expect(tileNames()).toEqual(['Google Account']);
+  });
+
+  it('reorders sign-in providers dropped onto a new position', () => {
+    const component = fixture.componentInstance;
+    component.addBuiltinProvider('google');
+    component.addBuiltinProvider('github');
+    component.addBuiltinProvider('local');
+    fixture.detectChanges();
+
+    // The tile row is a CDK drop list; only provider tiles are draggable
+    expect(host.querySelector('.signin-tiles')!.classList).toContain('cdk-drop-list');
+    expect(host.querySelectorAll('.signin-tiles > .cdk-drag').length).toBe(3);
+    expect(host.querySelector('.add-provider-tile')!.closest('.cdk-drag')).toBeNull();
+
+    const dragEvent = { previousIndex: 0, currentIndex: 2 } as CdkDragDrop<SigninTile[]>;
+    component.dropSigninProvider(dragEvent);
+    fixture.detectChanges();
+
+    expect(component._data.enabledSignin).toEqual(['github', 'local', 'google']);
+    const tileNames = Array.from(
+      host.querySelectorAll<HTMLElement>('.signin-tiles > .provider-tile .tile-name')
+    ).map(name => name.textContent?.trim());
+    expect(tileNames[2]).toBe('Google Account');
+  });
+
+  it('stores sign-in providers only in enabledSignin', () => {
+    fixture.componentRef.setInput('data', {
+      id: 1, title: 'Test', appPath: 'test', useGoogle: true, useEmail: true, useUnimas: true, x: {}
+    });
+    fixture.componentInstance.ngOnInit();
+    const data = fixture.componentInstance._data;
+
+    expect(data.enabledSignin).toEqual(['unimas', 'google', 'local']);
+    expect(data.useGoogle).toBeUndefined();
+    expect(data.useEmail).toBeUndefined();
+    expect(data.useUnimas).toBeUndefined();
   });
 
   it('asks for review confirmation before switching a dev app to live', async () => {

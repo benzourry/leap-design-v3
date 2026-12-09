@@ -98,41 +98,41 @@
             </div>
             <div class="input-group input-group-sm">
                 <span class="input-group-text text-body-secondary small" id="basic-addon1">
-                    @if (checkLogin(app,'useSarawakid')) {
+                    @if (hasSigninProvider(app,'sarawakid')) {
                     <fa-icon [icon]="['far','circle-user']" title="Login with SarawakID" [fixedWidth]="true"></fa-icon>
                     }
-                    @if (checkLogin(app,'useUnimasid')) {
+                    @if (hasSigninProvider(app,'unimasid')) {
                     <fa-icon [icon]="['fas','university']" title="Login with UNIMAS ID" [fixedWidth]="true"></fa-icon>
                     }
-                    @if (checkLogin(app,'useUnimas')) {
+                    @if (hasSigninProvider(app,'unimas')) {
                     <fa-icon [icon]="['fas','university']" title="Login with UNIMAS ID (legacy)"
                         [fixedWidth]="true"></fa-icon>
                     }
-                    @if (checkLogin(app,'useIcatsid')) {
+                    @if (hasSigninProvider(app,'icatsid')) {
                     <fa-icon [icon]="['fas','university']" title="Login with i-CATS Identity" [fixedWidth]="true"></fa-icon>
                     }
-                    @if (checkLogin(app,'useSsone')) {
+                    @if (hasSigninProvider(app,'ssone')) {
                     <fa-icon [icon]="['fas','university']" title="Login with ssOne" [fixedWidth]="true"></fa-icon>
                     }
-                    @if (checkLogin(app,'useGoogle')) {
+                    @if (hasSigninProvider(app,'google')) {
                     <fa-icon [icon]="['fab','google']" title="Login with Google" [fixedWidth]="true"></fa-icon>
                     }
-                    @if (checkLogin(app,'useAzuread')) {
+                    @if (hasSigninProvider(app,'azuread')) {
                     <fa-icon [icon]="['fab','microsoft']" title="Login with Microsoft" [fixedWidth]="true"></fa-icon>
                     }
-                    @if (checkLogin(app,'useFacebook')) {
+                    @if (hasSigninProvider(app,'facebook')) {
                     <fa-icon [icon]="['fab','facebook-f']" title="Login with Facebook" [fixedWidth]="true"></fa-icon>
                     }
-                    @if (checkLogin(app,'useGithub')) {
+                    @if (hasSigninProvider(app,'github')) {
                     <fa-icon [icon]="['fab','github']" title="Login with GitHub" [fixedWidth]="true"></fa-icon>
                     }
-                    @if (checkLogin(app,'useLinkedin')) {
+                    @if (hasSigninProvider(app,'linkedin')) {
                     <fa-icon [icon]="['fab','linkedin']" title="Login with LinkedIn" [fixedWidth]="true"></fa-icon>
                     }
-                    @if (checkLogin(app,'useTwitter')) {
+                    @if (hasSigninProvider(app,'twitter')) {
                     <fa-icon [icon]="['fab','twitter']" title="Login with Twitter" [fixedWidth]="true"></fa-icon>
                     }
-                    @if (checkLogin(app,'useLocal')) {
+                    @if (hasSigninProvider(app,'local')) {
                     <fa-icon [icon]="['fas','ellipsis-h']" title="Login/Signup with email" [fixedWidth]="true"></fa-icon>
                     }
                 </span>

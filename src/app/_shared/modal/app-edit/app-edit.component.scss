@@ -19,10 +19,78 @@
 .layout-tile { font-size: 0.9rem; }
 .layout-tile img { max-width: 100%; object-fit: contain; }
 .status-tile { align-items: flex-start; padding: 0.5rem 1rem; text-align: left; }
-.provider-tile { gap: 0.4rem; padding: 0.7rem 0.4rem; color: var(--reka-text-muted, var(--bs-secondary-color)); }
-.provider-tile fa-icon { font-size: 1.35rem; }
-.provider-tile .tile-name { font-size: 0.85rem; font-weight: 500; line-height: 1.25; color: var(--reka-text, var(--bs-body-color)); }
-.btn-check:checked + .provider-tile .tile-name { color: var(--reka-accent-text, var(--bs-primary)); font-weight: 600; }
+
+/* Sign-in provider tiles */
+.signin-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 0.5rem;
+}
+.signin-tile { min-height: 6rem; }
+.provider-tile { cursor: grab; }
+.provider-tile:active { cursor: grabbing; }
+
+.tile-action-btn {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  color: var(--reka-text-muted, var(--bs-secondary-color));
+  background: transparent;
+  font-size: 0.65rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.tile-action-btn:hover:not(:disabled) {
+  color: var(--reka-text, var(--bs-body-color));
+  background: var(--reka-bg-hover, var(--bs-tertiary-bg));
+}
+.tile-action-btn:disabled { opacity: 0.25; cursor: default; }
+.tile-action-btn:focus-visible { outline: 2px solid var(--reka-accent, var(--bs-primary)); }
+.tile-remove-btn:hover:not(:disabled) { color: var(--bs-danger); background: var(--bs-danger-bg-subtle, var(--bs-tertiary-bg)); }
+.tile-edit-btn:hover:not(:disabled) { color: var(--reka-accent-text, var(--bs-primary)); background: var(--reka-bg-active, var(--bs-primary-bg-subtle)); }
+
+.add-provider-tile {
+  border: 1.5px dashed var(--reka-border-strong, var(--bs-border-color));
+  color: var(--reka-text-muted, var(--bs-secondary-color));
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+.add-provider-tile:hover {
+  border-color: var(--reka-accent, var(--bs-primary));
+  color: var(--reka-accent-text, var(--bs-primary));
+  background: var(--reka-bg-active, var(--bs-primary-bg-subtle));
+}
+
+/* CDK drag & drop */
+.cdk-drag-preview { z-index: 1105; } // above the ngb-modal overlay while dragging
+.cdk-drag-placeholder { opacity: 0.35; }
+.cdk-drag-animating,
+.cdk-drop-list-dragging .cdk-drag:not(.cdk-drag-placeholder) { transition: transform 180ms cubic-bezier(0, 0, 0.2, 1); }
+
+/* Provider picker */
+.picker-list { max-height: 55vh; }
+.picker-option-tile {
+  border: 1px solid var(--reka-border, var(--bs-border-color));
+  color: var(--reka-text, var(--bs-body-color));
+  background: var(--reka-bg-surface, var(--bs-body-bg));
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.picker-option-tile:hover:not(:disabled) {
+  border-color: var(--reka-accent, var(--bs-primary));
+  background: var(--reka-bg-hover, var(--bs-tertiary-bg));
+}
+.picker-option-tile:disabled { cursor: default; opacity: 0.6; }
+.picker-option-tile:focus-visible { outline: 2px solid var(--reka-accent, var(--bs-primary)); outline-offset: 1px; }
+.custom-option-tile { border-style: dashed; }
+.picker-option-icon { width: 28px; height: 28px; flex: 0 0 28px; }
 
 .color-swatch,
 .color-picker-wrap {

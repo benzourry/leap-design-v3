@@ -6,6 +6,7 @@ import { NgbModal, NgbPagination, NgbPaginationFirst, NgbPaginationLast, NgbPagi
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { NgTemplateOutlet, PlatformLocation } from '@angular/common';
 import { baseApi, domainBase } from '../../_shared/constant.service';
+import { removeSigninProvider } from '../../_shared/signin';
 import { UtilityService } from '../../_shared/service/utility.service';
 import { AppEditComponent } from '../../_shared/modal/app-edit/app-edit.component';
 import { ToastService } from '../../_shared/service/toast-service';
@@ -283,7 +284,7 @@ export class DesignHomeComponent implements OnInit {
           delete app.appPath;
 
           if (!this.user()?.email.includes('@unimas.my')) {
-            app.useUnimas = false;
+            removeSigninProvider(app, 'unimas');
           }
           this.editItemData.set(app);
 

@@ -9,6 +9,7 @@ import { NgxEchartsDirective, provideEcharts } from 'ngx-echarts';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { base, baseApi, domainBase } from '../../_shared/constant.service';
 import { deepMerge, splitAsList } from '../../_shared/utils';
+import { hasSigninProvider } from '../../_shared/signin';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { MetaTrailViewerComponent } from '../../_shared/modal/meta-trail-viewer/meta-trail-viewer.component';
@@ -244,6 +245,8 @@ export class AppSummaryComponent implements OnInit {
 
   
   splitAsList = splitAsList
+
+  hasSigninProvider = hasSigninProvider;
 
   checkLogin(app, prop){
     return app[prop];

@@ -144,174 +144,54 @@
                     </div>
                 </div>
                 <div class="form-group mb-3">
-                  <label class="reka-label">Sign-in with</label>
-                  <div class="row g-2">
-                    @if (checkLogin('sarawakid')) {
-                      <div class="col-4">
-                        <div class="h-100">
-                          <input type="checkbox" class="btn-check" id="useSarawakid" [(ngModel)]="_data.useSarawakid"
-                            name="useSarawakid">
-                          <label class="select-tile provider-tile" for="useSarawakid">
-                            <fa-icon [icon]="['far','circle-user']" [fixedWidth]="true"></fa-icon>
-                            <div class="tile-name text-break">SarawakID</div>
-                          </label>
-                        </div>
-                      </div>
+                  <div class="d-flex justify-content-between align-items-baseline mb-2">
+                    <label class="reka-label mb-0">Sign-in with</label>
+                    @if (signinTiles.length) {
+                      <span class="text-body-secondary small">Drag or use the arrows to reorder</span>
                     }
-                    @if (checkLogin('ssone')) {
-                      <div class="col-4">
-                        <div class="h-100">
-                          <input type="checkbox" class="btn-check" id="useSsone" [(ngModel)]="_data.useSsone"
-                            name="useSsone">
-                          <label class="select-tile provider-tile" for="useSsone">
-                            <fa-icon [icon]="['fas','university']" [fixedWidth]="true"></fa-icon>
-                            <div class="tile-name text-break">ssOne</div>
-                          </label>
-                        </div>
-                      </div>
-                    }
-                    @if (checkLogin('icatsid')) {
-                      <div class="col-4">
-                        <div class="h-100">
-                          <input type="checkbox" class="btn-check" id="useIcatsid" [(ngModel)]="_data.useIcatsid"
-                            name="useIcatsid">
-                          <label class="select-tile provider-tile" for="useIcatsid">
-                            <fa-icon [icon]="['fas','university']" [fixedWidth]="true"></fa-icon>
-                            <div class="tile-name text-break">i-CATS Identity</div>
-                          </label>
-                        </div>
-                      </div>
-                    }
-                    @if (checkLogin('unimasid')) {
-                      <div class="col-4">
-                        <div class="h-100">
-                          <input type="checkbox" class="btn-check" id="useUnimasid" [(ngModel)]="_data.useUnimasid"
-                            name="useUnimasid">
-                          <label class="select-tile provider-tile" for="useUnimasid">
-                            <fa-icon [icon]="['fas','university']" [fixedWidth]="true"></fa-icon>
-                            <div class="tile-name text-break">UNIMAS ID</div>
-                          </label>
-                        </div>
-                      </div>
-                    }
-                    @if (checkLogin('unimas')) {
-                      <div class="col-4">
-                        <div class="h-100">
-                          <input type="checkbox" class="btn-check" id="useUnimas" [(ngModel)]="_data.useUnimas"
-                            name="useUnimas">
-                          <label class="select-tile provider-tile" for="useUnimas">
-                            <fa-icon [icon]="['fas','university']" [fixedWidth]="true"></fa-icon>
-                            <div class="tile-name text-break">UNIMAS (legacy)</div>
-                          </label>
-                        </div>
-                      </div>
-                    }
-                    <div class="col-4">
-                      <div class="h-100">
-                        <input type="checkbox" class="btn-check" id="useGoogle" [(ngModel)]="_data.useGoogle"
-                          name="useGoogle">
-                        <label class="select-tile provider-tile" for="useGoogle">
-                          <fa-icon [icon]="['fab','google']" [fixedWidth]="true"></fa-icon>
-                          <div class="tile-name text-break">Google Account</div>
-                        </label>
-                      </div>
-                    </div>
-                    <div class="col-4">
-                      <div class="h-100">
-                        <input type="checkbox" class="btn-check" id="useAzuread" [(ngModel)]="_data.useAzuread"
-                          name="useAzuread">
-                        <label class="select-tile provider-tile" for="useAzuread">
-                          <fa-icon [icon]="['fab','microsoft']" [fixedWidth]="true"></fa-icon>
-                          <div class="tile-name text-break">Microsoft Account</div>
-                        </label>
-                      </div>
-                    </div>
-                    <div class="col-4">
-                      <div class="h-100">
-                        <input type="checkbox" class="btn-check" id="useFacebook" [(ngModel)]="_data.useFacebook"
-                          name="useFacebook">
-                        <label class="select-tile provider-tile" for="useFacebook">
-                          <fa-icon [icon]="['fab','facebook-f']" [fixedWidth]="true"></fa-icon>
-                          <div class="tile-name text-break">Facebook Account</div>
-                        </label>
-                      </div>
-                    </div>
-                    <div class="col-4">
-                      <div class="h-100">
-                        <input type="checkbox" class="btn-check" id="useTwitter" [(ngModel)]="_data.useTwitter"
-                          name="useTwitter">
-                        <label class="select-tile provider-tile" for="useTwitter">
-                          <fa-icon [icon]="['fab','twitter']" [fixedWidth]="true"></fa-icon>
-                          <div class="tile-name text-break">Twitter Account</div>
-                        </label>
-                      </div>
-                    </div>
-                    <div class="col-4">
-                      <div class="h-100">
-                        <input type="checkbox" class="btn-check" id="useGithub" [(ngModel)]="_data.useGithub"
-                          name="useGithub">
-                        <label class="select-tile provider-tile" for="useGithub">
-                          <fa-icon [icon]="['fab','github']" [fixedWidth]="true"></fa-icon>
-                          <div class="tile-name text-break">Github Account</div>
-                        </label>
-                      </div>
-                    </div>
-                    <div class="col-4">
-                      <div class="h-100">
-                        <input type="checkbox" class="btn-check" id="useLinkedin" [(ngModel)]="_data.useLinkedin"
-                          name="useLinkedin">
-                        <label class="select-tile provider-tile" for="useLinkedin">
-                          <fa-icon [icon]="['fab','linkedin']" [fixedWidth]="true"></fa-icon>
-                          <div class="tile-name text-break">LinkedIn Account</div>
-                        </label>
-                      </div>
-                    </div>
-                    <div class="col-4">
-                      <div class="h-100">
-                        <input type="checkbox" class="btn-check" id="useEmail" [(ngModel)]="_data.useEmail"
-                          name="useEmail">
-                        <label class="select-tile provider-tile" for="useEmail">
-                          <fa-icon [icon]="['far','envelope']" [fixedWidth]="true"></fa-icon>
-                          <div class="tile-name text-break">Use Email (Signup)</div>
-                        </label>
-                      </div>
-                    </div>
                   </div>
-
-                  <!-- Dynamically Registered Providers -->
-
-                  @if (_data.id) {
-                    <div class="border-top pt-2 mt-2">
-                      <div class="d-flex justify-content-between align-items-center mb-2">
-                        <label class="reka-section-label mb-0">Custom Sign-in Providers</label>
-                        <button type="button" class="btn btn-sm btn-outline-primary" (click)="addCustomProvider(editProviderTpl)">
-                          <fa-icon [icon]="['fas','plus']" [fixedWidth]="true"></fa-icon> New Provider
-                        </button>
-                      </div>
-                      
-                      @if (customProviders().length > 0) {
-                        <div class="row g-2">
-                          @for (p of customProviders(); track p.id) {
-                            <div class="col-4">
-                              <div class="h-100">
-                                <input type="checkbox" class="btn-check" [id]="'p_' + p.registrationId"
-                                  [ngModel]="hasCustomProvider(p.registrationId)"
-                                  (ngModelChange)="toggleCustomProvider(p.registrationId, $event)"
-                                  [name]="'use_' + p.registrationId">
-                                <label class="select-tile provider-tile" [for]="'p_' + p.registrationId">
-                                  <fa-icon [icon]="['fas','id-card']" [fixedWidth]="true"></fa-icon>
-                                  <div class="tile-name text-break px-1" [title]="p.clientName">{{ p.clientName }}</div>
-                                </label>
-                              </div>
-                            </div>
-                          }
+                  <div class="signin-tiles" cdkDropList  cdkDropListOrientation="mixed"
+                    (cdkDropListDropped)="dropSigninProvider($event)">
+                    @for (tile of signinTiles; track tile.key) {
+                      <div cdkDrag [cdkDragData]="tile.key" cdkDragPreviewClass="shadow-lg"
+                        class="select-tile provider-tile signin-tile position-relative gap-1 pt-4 pb-2 text-body-secondary user-select-none">
+                        <div class="tile-toolbar position-absolute top-0 start-0 end-0 d-flex align-items-center justify-content-between px-1 pt-1">
+                          <div class="d-flex align-items-center gap-1">
+                            <button type="button" class="tile-action-btn" title="Move left" aria-label="Move left"
+                              [disabled]="$first" (click)="moveSigninProvider(tile.key, -1, $event)">
+                              <fa-icon [icon]="['fas','chevron-left']" [fixedWidth]="true"></fa-icon>
+                            </button>
+                            <button type="button" class="tile-action-btn" title="Move right" aria-label="Move right"
+                              [disabled]="$last" (click)="moveSigninProvider(tile.key, 1, $event)">
+                              <fa-icon [icon]="['fas','chevron-right']" [fixedWidth]="true"></fa-icon>
+                            </button>
+                          </div>
+                          <div class="d-flex align-items-center gap-1">
+                            @if (tile.custom) {
+                              <button type="button" class="tile-action-btn tile-edit-btn" title="Edit provider"
+                                aria-label="Edit provider" (click)="editCustomProvider(tile.source, $event)">
+                                <fa-icon [icon]="['fas','pen']" [fixedWidth]="true"></fa-icon>
+                              </button>
+                            }
+                            <button type="button" class="tile-action-btn tile-remove-btn" title="Remove provider"
+                              aria-label="Remove provider" (click)="removeSigninProvider(tile.key, $event)">
+                              <fa-icon [icon]="['fas','xmark']" [fixedWidth]="true"></fa-icon>
+                            </button>
+                          </div>
                         </div>
-                      }
-                       <!-- @else {
-                        <p class="text-muted small text-center mb-3">No custom providers configured yet.</p>
-                      } -->
-                    </div>
-                  }
+                        <fa-icon class="fs-5" [icon]="tile.icon" [fixedWidth]="true"></fa-icon>
+                        <div class="tile-name text-break small fw-medium lh-sm text-body" [title]="tile.name">{{ tile.name }}</div>
+                        @if (tile.custom) {
+                          <span class="badge rounded-pill fw-medium text-body-secondary bg-body-tertiary">Custom</span>
+                        }
+                      </div>
+                    }
+                    <button type="button" aria-label="Add provider" (click)="openProviderPicker(providerPickerTpl)"
+                      class="add-provider-tile signin-tile d-flex w-100 flex-column align-items-center justify-content-center gap-1 rounded-3">
+                      <fa-icon class="fs-5" [icon]="['fas','plus']" [fixedWidth]="true"></fa-icon>
+                      <span class="tile-name small fw-medium lh-sm">Add provider</span>
+                    </button>
+                  </div>
                 </div>
                 <div class="form-group mb-3">
                   <label class="reka-label">Use local user from other app</label>
@@ -337,6 +217,10 @@
                   These tools support privacy workflows but do not certify compliance. Notices and consent
                   choices apply only to selected standard forms, not APIs, imports, Lambda or custom screens.
                   The app owner must handle requests, retention and other collection paths.
+                </div>
+                <div class="mb-3">
+                  <label class="reka-label" for="privPol">Privacy Policy URL (in login page)</label>
+                  <input type="text" class="form-control" id="privPol" name="privPol" [(ngModel)]="_data.x.privPol">
                 </div>
                 <div class="form-check form-switch mb-3">
                   <input type="checkbox" class="form-check-input" id="cookieBanner" [(ngModel)]="_data.x.cookieBanner"
@@ -529,11 +413,6 @@
                   </select>
                 </div>
                 <div class="form-group mb-3">
-                  <label class="reka-label">Privacy Policy URL (in login page)</label>
-                  <input type="text" class="form-control" [(ngModel)]="_data.x.privPol" #appDomain="ngModel"
-                    name="privPol">
-                </div>
-                <div class="form-group mb-3">
                   <label class="reka-label">Forward Domain (require forward setup)</label>
                   <input type="text" class="form-control" [(ngModel)]="_data.appDomain" #appDomain="ngModel"
                     name="appDomain">
@@ -615,6 +494,73 @@
     </button>
   </div>
 </div>
+
+<ng-template #providerPickerTpl let-c="close" let-d="dismiss">
+  <div class="modal-header">
+    <h5 class="modal-title" id="provider-picker-title">Add sign-in provider</h5>
+  </div>
+  <div class="modal-body">
+    <div class="position-relative mb-3 text-body-secondary">
+      <fa-icon class="position-absolute start-0 ms-3 top-50 translate-middle-y small"
+        [icon]="['fas','magnifying-glass']" [fixedWidth]="true"></fa-icon>
+      <input type="search" class="form-control ps-5" placeholder="Search providers" aria-label="Search providers"
+        [(ngModel)]="providerSearch" [ngModelOptions]="{ standalone: true }">
+    </div>
+    <div class="picker-list d-flex flex-column gap-1 overflow-y-auto">
+      @if (filteredBuiltinProviders().length) {
+        <div class="small fw-semibold text-uppercase text-body-secondary mt-2 mb-1">Built-in providers</div>
+        @for (provider of filteredBuiltinProviders(); track provider.key) {
+          <button type="button" class="picker-option-tile d-flex align-items-center gap-2 w-100 p-2 rounded-3 text-start"
+            [disabled]="isProviderAdded(provider.key)" (click)="addBuiltinProvider(provider.key)">
+            <span class="picker-option-icon d-inline-flex align-items-center justify-content-center rounded-2 bg-body-tertiary text-primary fs-6">
+              <fa-icon [icon]="provider.icon" [fixedWidth]="true"></fa-icon>
+            </span>
+            <span class="flex-grow-1 text-truncate small fw-medium">{{ provider.name }}</span>
+            @if (isProviderAdded(provider.key)) {
+              <span class="badge rounded-pill fw-semibold text-body-secondary bg-body-tertiary">Added</span>
+            } @else {
+              <fa-icon class="small text-body-secondary" [icon]="['fas','chevron-right']" [fixedWidth]="true"></fa-icon>
+            }
+          </button>
+        }
+      }
+      @if (filteredCustomProviders().length) {
+        <div class="small fw-semibold text-uppercase text-body-secondary mt-2 mb-1">Your providers</div>
+        @for (provider of filteredCustomProviders(); track provider.registrationId) {
+          <button type="button" class="picker-option-tile d-flex align-items-center gap-2 w-100 p-2 rounded-3 text-start"
+            [disabled]="isProviderAdded(provider.registrationId)" (click)="addExistingCustomProvider(provider)">
+            <span class="picker-option-icon d-inline-flex align-items-center justify-content-center rounded-2 bg-body-tertiary text-primary fs-6">
+              <fa-icon [icon]="parseSigninIcon(provider.icon)" [fixedWidth]="true"></fa-icon>
+            </span>
+            <span class="flex-grow-1 text-truncate small fw-medium">{{ provider.clientName || provider.registrationId }}</span>
+            @if (isProviderAdded(provider.registrationId)) {
+              <span class="badge rounded-pill fw-semibold text-body-secondary bg-body-tertiary">Added</span>
+            } @else {
+              <fa-icon class="small text-body-secondary" [icon]="['fas','chevron-right']" [fixedWidth]="true"></fa-icon>
+            }
+          </button>
+        }
+      }
+      @if (showCustomProviderOption()) {
+        <button type="button" class="picker-option-tile custom-option-tile d-flex align-items-center gap-2 w-100 p-2 rounded-3 text-start"
+          (click)="chooseCustomProvider()">
+          <span class="picker-option-icon d-inline-flex align-items-center justify-content-center rounded-2 bg-body-tertiary text-primary fs-6">
+            <fa-icon [icon]="['fas','sliders']" [fixedWidth]="true"></fa-icon>
+          </span>
+          <span class="flex-grow-1 text-truncate small fw-medium">Custom</span>
+          <span class="small fw-semibold text-body-secondary">OAuth2 / OIDC</span>
+        </button>
+      }
+      @if (!filteredBuiltinProviders().length && !filteredCustomProviders().length && !showCustomProviderOption()) {
+        <p class="text-body-secondary small text-center my-4">No providers match your search.</p>
+      }
+    </div>
+  </div>
+  <div class="modal-footer justify-content-between">
+    <span class="small text-body-secondary">Changes are saved with the app.</span>
+    <button type="button" class="btn btn-round" (click)="c()">Done</button>
+  </div>
+</ng-template>
 
 <ng-template #editProviderTpl let-c="close" let-d="dismiss">
   @defer(prefetch on idle) {

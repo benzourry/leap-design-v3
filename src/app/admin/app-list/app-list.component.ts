@@ -13,6 +13,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { FilterPipe } from '../../_shared/pipe/filter.pipe';
 import { base, baseApi, domainBase } from '../../_shared/constant.service';
 import { splitAsList } from '../../_shared/utils';
+import { hasSigninProvider, removeSigninProvider } from '../../_shared/signin';
 import { AppEditComponent } from '../../_shared/modal/app-edit/app-edit.component';
 
 @Component({
@@ -109,6 +110,8 @@ export class AppListComponent implements OnInit {
 
   splitAsList = splitAsList
 
+  hasSigninProvider = hasSigninProvider;
+
   checkLogin(app: any, prop: string) {
     return app[prop];
   }
@@ -156,11 +159,10 @@ export class AppListComponent implements OnInit {
         next: app => {
           app.status = "local";
           delete app.appPath;
-          this.editItemData.set(app);
-          if (this.user()?.email.indexOf("@unimas.my") == -1) {
-            let updatedApp = { ...app, useUnimas: false };
-            this.editItemData.set(updatedApp);
-          }
+          const target = this.user()?.email.indexOf("@unimas.my") == -1
+            ? removeSigninProvider({ ...app }, 'unimas')
+            : app;
+          this.editItemData.set(target);
 
           history.pushState(null, '', window.location.href);
           this.modalService.open(tpl, { backdrop: 'static' })

@@ -20,6 +20,7 @@ import { HttpClient } from '@angular/common/http';
 import { UserService } from '../../_shared/service/user.service';
 import { AppService } from '../../service/app.service';
 import { baseApi, domainBase } from '../../_shared/constant.service';
+import { removeSigninProvider } from '../../_shared/signin';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { NgbModal, NgbPagination, NgbPaginationFirst, NgbPaginationLast, NgbPaginationNext, NgbPaginationPrevious } from '@ng-bootstrap/ng-bootstrap';
 import { PlatformLocation, NgStyle, NgClass } from '@angular/common';
@@ -117,7 +118,7 @@ export class RepoHomeComponent implements OnInit, OnDestroy {
           delete app.appPath;
           this.editItemData = app;
           if (this.user()?.email.indexOf("@unimas.my") == -1) {
-            this.editItemData.useUnimas = false;
+            removeSigninProvider(this.editItemData, 'unimas');
           }
 
           history.pushState(null, '', window.location.href);
