@@ -3,10 +3,10 @@ import { NgSelectModule } from '@ng-select/ng-select';
 import { NgbInputDatepicker, NgbTimepicker } from '@ng-bootstrap/ng-bootstrap';
 import { FormsModule } from '@angular/forms';
 import { SafePipe } from '../../../_shared/pipe/safe.pipe';
-import { splitAsList, compileTpl } from '../../../_shared/utils';
+import { splitAsList, compileTpl, joinAsList } from '../../../_shared/utils';
 import { RunService } from '../../_service/run.service';
 import { AsListPipe } from '../../../_shared/pipe/as-list.pipe';
-import { filterKey, filterOperatorOptions, FilterOperator, getFilterOperator } from '../../../_shared/component/entry-filter/filter-operators';
+import { filterKey, filterOperatorOptions, FilterOperator, getFilterOperator, lookupFilterBinding } from '../../../_shared/component/entry-filter/filter-operators';
 
 const malayOperatorLabels: Record<FilterOperator, string> = {
   default: 'Padanan lalai',
@@ -45,6 +45,8 @@ export class UserEntryFilterComponent {
 
   // Helper arrays to clean up HTML logic
   excludedTypes = ['static', 'file', 'imagePreview', 'btn', 'dataset', 'screen', 'map'];
+
+  lookupBinding = lookupFilterBinding;
 
   getAsList = splitAsList;
 
@@ -106,5 +108,20 @@ export class UserEntryFilterComponent {
       }
       return newData;
     });
+  }
+
+  private multiValueCache = new Map<string, { source: unknown; values: any[] }>();
+
+  getMultiValues(key: string): any[] {
+    const source = this.filtersData()[key];
+    const cached = this.multiValueCache.get(key);
+    if (cached && cached.source === source) return cached.values;
+    const values = this.getAsList(source) || [];
+    this.multiValueCache.set(key, { source, values });
+    return values;
+  }
+
+  setMultiValues(key: string, values: any[]) {
+    this.updateFilter(key, joinAsList(values));
   }
 }

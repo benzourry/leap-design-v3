@@ -1,17 +1,19 @@
 import { ChangeDetectionStrategy, Component, input, model } from '@angular/core';
+import { NgSelectModule } from '@ng-select/ng-select';
 import { FilterPipe } from '../../../_shared/pipe/filter.pipe';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbInputDatepicker } from '@ng-bootstrap/ng-bootstrap';
 import { FormsModule } from '@angular/forms';
 import { AsListPipe } from '../../../_shared/pipe/as-list.pipe';
-import { filterKey, filterOperatorOptions, getFilterOperator, isRangeFilter, operatorSettingKey, FilterField } from '../../../_shared/component/entry-filter/filter-operators';
+import { splitAsList, joinAsList } from '../../../_shared/utils';
+import { filterKey, filterOperatorOptions, getFilterOperator, isRangeFilter, operatorSettingKey, FilterField, lookupFilterBinding } from '../../../_shared/component/entry-filter/filter-operators';
 
 @Component({
   selector: 'app-entry-filter',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './entry-filter.component.html',
   styleUrls: ['./entry-filter.component.scss'],
-  imports: [FormsModule, NgbInputDatepicker, FaIconComponent, FilterPipe, AsListPipe]
+  imports: [FormsModule, NgbInputDatepicker, FaIconComponent, FilterPipe, AsListPipe, NgSelectModule]
 })
 export class EntryFilterComponent {
 
@@ -29,6 +31,8 @@ export class EntryFilterComponent {
   getFilterOperator = getFilterOperator;
   filterKey = filterKey;
   isRangeFilter = isRangeFilter;
+  lookupBinding = lookupFilterBinding;
+  lookupSearchFn = (term: string, item: any) => item && JSON.stringify(Object.values(item)).toLowerCase().includes(term.toLowerCase());
 
   activePresetCount(): number {
     return Object.entries(this.presetFilters()).filter(([key, value]) =>
@@ -142,6 +146,30 @@ export class EntryFilterComponent {
     return dynamic && field.type !== 'date' && isRangeFilter(field)
       && this.presetFilters()[operatorSettingKey(path)] === undefined
       && this.presetFilters()[path] != null;
+  }
+
+  private multiValueCache = new Map<string, { source: unknown; values: any[] }>();
+
+  getMultiValues(key: string): any[] {
+    const source = this.presetFilters()[key];
+    const cached = this.multiValueCache.get(key);
+    if (cached && cached.source === source) return cached.values;
+    const values = splitAsList(source) || [];
+    this.multiValueCache.set(key, { source, values });
+    return values;
+  }
+
+  setMultiValues(key: string, values: any[]) {
+    const value = joinAsList(values);
+    this.presetFilters.update(presets => {
+      const updated = { ...presets };
+      if (value === undefined) {
+        delete updated[key];
+      } else {
+        updated[key] = value;
+      }
+      return updated;
+    });
   }
 
 }

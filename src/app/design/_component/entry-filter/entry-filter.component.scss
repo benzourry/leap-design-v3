@@ -50,3 +50,8 @@
 .filter-controls > .form-select:not(.filter-operator) {
   min-width: 6rem;
 }
+
+.filter-controls > .filter-multi-value {
+  flex: 1 1 auto;
+  min-width: 6rem;
+}

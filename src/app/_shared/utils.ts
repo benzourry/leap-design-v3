@@ -773,6 +773,10 @@ export function splitAsList(str) {
   return str && parseCSV(str);
 }
 
+export function joinAsList(values: unknown[] | null | undefined): string | undefined {
+  return values?.length ? values.join(',') : undefined;
+}
+
 export function hashObject(obj) {
   return JSON.stringify(obj, Object.keys(obj).sort());
 }

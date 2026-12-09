@@ -336,4 +336,26 @@ describe('EntryFilterComponent', () => {
     const preset: HTMLSelectElement = fixture.nativeElement.querySelector('[aria-label="Preset for Gender"]');
     expect(Array.from(preset.options).map(option => option.value)).toEqual(['', 'M']);
   });
+
+  it('renders a multi-select for lookup list operators and stores comma-separated presets', () => {
+    const gender = { code: 'gender', label: 'Gender', type: 'select' };
+    fixture.componentRef.setInput('formHolder', {
+      data: { id: 1, title: 'Form', items: { gender }, tiers: [] }
+    });
+    fixture.componentRef.setInput('sectionItems', {
+      data: [{ section: { id: 1, title: 'Details' }, items: [{ code: 'gender' }] }]
+    });
+    fixture.componentRef.setInput('lookup', {
+      gender: [{ code: 'M', name: 'Male' }, { code: 'F', name: 'Female' }]
+    });
+    fixture.componentRef.setInput('presetFilters', { [operatorSettingKey('$.gender.code')]: 'in' });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('ng-select.ng-select-multiple')).not.toBeNull();
+
+    component.setMultiValues('$.gender.code~in', ['M', 'F']);
+
+    expect(component.presetFilters()['$.gender.code~in']).toBe('M,F');
+    expect(component.getMultiValues('$.gender.code~in')).toEqual(['M', 'F']);
+  });
 });

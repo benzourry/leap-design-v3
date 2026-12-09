@@ -93,9 +93,15 @@
                 @else {
                   @if (['in', 'notin', 'has', 'nothas'].includes(operator)
                     && ['select', 'radio', 'simpleOption', 'modelPicker'].includes(field.type)) {
-                    <input class="form-control" type="text" name="{{prefixedField}}-values"
+                    @let binding = lookupBinding(field);
+                    <ng-select class="filter-multi-value" [multiple]="true"
+                      [items]="field.type === 'simpleOption' ? (field.options|asList) : lookup()[f.code]"
+                      [bindLabel]="binding.bindLabel" [bindValue]="binding.bindValue" [searchFn]="lookupSearchFn"
                       [attr.aria-label]="'Preset for ' + field.label"
-                      [(ngModel)]="presetFilters()[valueKey]" [ngModelOptions]="{standalone: true}" placeholder="Comma-separated values" />
+                      [ngModel]="getMultiValues(valueKey)" (ngModelChange)="setMultiValues(valueKey, $event)"
+                      [ngModelOptions]="{standalone: true}"
+                      [placeholder]="getMultiValues(valueKey).length ? '' : 'Preset'">
+                    </ng-select>
                   } @else {
                   @switch(field.type) {
                     

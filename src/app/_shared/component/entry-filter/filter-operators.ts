@@ -1,6 +1,7 @@
 export interface FilterField {
   type?: string;
   subType?: string;
+  bindLabel?: string;
 }
 
 export type FilterOperator = 'default' | 'range' | 'not' | 'in' | 'notin' | 'has' | 'nothas'
@@ -66,4 +67,15 @@ export function getFilterOperator(
 
 export function filterKey(path: string, operator: FilterOperator): string {
   return operator === 'default' || operator === 'range' ? path : `${path}~${operator}`;
+}
+
+export function lookupFilterBinding(field: FilterField): { bindLabel?: string; bindValue?: string } {
+  switch (field.type) {
+    case 'modelPicker':
+      return { bindLabel: field.bindLabel, bindValue: field.bindLabel };
+    case 'simpleOption':
+      return {};
+    default:
+      return { bindLabel: 'name', bindValue: 'code' };
+  }
 }

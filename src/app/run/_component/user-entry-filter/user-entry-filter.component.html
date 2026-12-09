@@ -96,8 +96,19 @@
 
       @if (['in', 'notin', 'has', 'nothas'].includes(operator)
         && ['select', 'radio', 'simpleOption', 'modelPicker'].includes(field.type)) {
-        <input class="form-control" type="text" [class.disabled]="presetFilters()[bindKey]"
-          [(ngModel)]="filtersData()[bindKey]" placeholder="Comma-separated values">
+        @let binding = lookupBinding(field);
+        <ng-select [multiple]="true"
+          [items]="field.type === 'simpleOption' ? (field.options|asList) : lookup()[fil.code]"
+          [bindLabel]="binding.bindLabel" [bindValue]="binding.bindValue"
+          [class.disabled]="presetFilters()[bindKey]"
+          [ngModel]="getMultiValues(bindKey)" (ngModelChange)="setMultiValues(bindKey, $event)"
+          [searchFn]="lookupSearchFn">
+          @if (field?.placeholder) {
+            <ng-template ng-option-tmp let-item="item" let-index="index" let-search="searchTerm">
+              <div [innerHtml]="compileTpl(field.placeholder,{'$':item})|safe:'html'"></div>
+            </ng-template>
+          }
+        </ng-select>
       } @else if (['select', 'radio'].includes(field.type)) {
         <ng-select [items]="lookup()[fil.code]" bindLabel="name" bindValue="code"
           [class.disabled]="presetFilters()[bindKey]"

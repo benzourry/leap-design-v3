@@ -97,4 +97,26 @@ describe('UserEntryFilterComponent', () => {
     expect(component.getOperatorLabel({ prefix: '$', code: 'name' }, { type: 'text' }))
       .toBe('Tiada dalam senarai (dipisahkan dengan koma)');
   });
+
+  it('offers a multi-select for lookup list operators and stores comma-separated values', () => {
+    fixture.componentRef.setInput('formHolder', {
+      data: { items: { gender: { type: 'select' } } }
+    });
+    fixture.componentRef.setInput('filtersConfig', [
+      { prefix: '$', code: 'gender', root: 'data', label: 'Gender' }
+    ]);
+    fixture.componentRef.setInput('lookup', {
+      gender: [{ code: 'M', name: 'Male' }, { code: 'F', name: 'Female' }]
+    });
+    fixture.componentRef.setInput('presetFilters', { 'filterOperator.$.gender.code': 'in' });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('ng-select.ng-select-multiple')).not.toBeNull();
+
+    component.setMultiValues('$.gender.code~in', ['M', 'F']);
+    fixture.detectChanges();
+
+    expect(component.filtersData()['$.gender.code~in']).toBe('M,F');
+    expect(component.getMultiValues('$.gender.code~in')).toEqual(['M', 'F']);
+  });
 });
