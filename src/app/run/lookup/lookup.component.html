@@ -219,17 +219,9 @@
                             </td>
                           }
 
-                         <td class="text-nowrap ds-action print-hide p-1">
+                         <td class="text-nowrap ds-action print-hide">
                             <div class="d-flex flex-row ds-action-wrapper justify-content-start justify-content-sm-end w-100 gap-1">
-                              @if (lookup().sourceType=='db') {
-
-                                <button type="button" class="btn btn-outline-danger btn-sm text-nowrap"
-                                  title="Remove entry" aria-label="Remove lookup entry"
-                                  [class.disabled]="offline()"
-                                  (click)="removeLookupEntry(removeLookupEntryTpl,entry)">
-                                  <fa-icon [icon]="['fas','trash']" [fixedWidth]="true"></fa-icon>
-                                  <span class="d-inline-block d-sm-none ms-1 pe-1">Remove</span>
-                                </button>
+                              @if (lookup().sourceType=='db') {                                
 
                                 <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap me-auto me-sm-0" [class.disabled]="offline()"
                                   title="Edit entry" aria-label="Edit lookup entry"
@@ -250,6 +242,16 @@
                                     <fa-icon [icon]="['fas','arrow-down']" [fixedWidth]="true"></fa-icon>
                                   </button>
                                 }
+
+                                <span class="vr opacity-25 mx-1"></span>
+
+                                <button type="button" class="btn btn-outline-danger btn-sm text-nowrap"
+                                  title="Remove entry" aria-label="Remove lookup entry"
+                                  [class.disabled]="offline()"
+                                  (click)="removeLookupEntry(removeLookupEntryTpl,entry)">
+                                  <fa-icon [icon]="['fas','trash']" [fixedWidth]="true"></fa-icon>
+                                  <span class="d-inline-block d-sm-none ms-1 pe-1">Remove</span>
+                                </button>
                               }
                               @if (['rest','proxy'].indexOf(lookup().sourceType)>-1) {
                                 <fa-icon [icon]="['fas','lock']" [fixedWidth]="true"></fa-icon>

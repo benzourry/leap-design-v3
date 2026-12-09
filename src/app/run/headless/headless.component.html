@@ -73,7 +73,15 @@
               </div>
               <div class="text-center fixed-bottom p-3"
                 style="z-index:12;background:linear-gradient(rgba(245,245,245, 0),rgba(245,245,245, .8),rgba(245,245,245, 1));">
-                <button type="button" class="btn btn-primary btn-round px-3" (click)="onceDone()">{{app().x?.lang=='ms'?"Ya, saya terima":"Yes, I accept"}}</button>
+                @if (onceError()) {
+                  <div class="alert alert-danger py-2 px-3 d-inline-block mb-2" role="alert">{{onceError()}}</div>
+                }
+                <button type="button" class="btn btn-primary btn-round px-3" (click)="onceDone()" [disabled]="onceSaving()">
+                  @if (onceSaving()) {
+                    <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                  }
+                  {{app().x?.lang=='ms'?"Ya, saya terima":"Yes, I accept"}}
+                </button>
               </div>
             </div>
           }

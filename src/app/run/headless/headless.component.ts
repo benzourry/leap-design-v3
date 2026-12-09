@@ -46,6 +46,8 @@ export class HeadlessComponent implements OnInit, OnDestroy {
   
   user = signal<any>({});
   badge: any;
+  onceSaving = signal<boolean>(false);
+  onceError = signal<string>('');
   app = signal<any>(null);
   lang = computed(() => this.app().x?.lang);
   active = false;
@@ -111,8 +113,7 @@ export class HeadlessComponent implements OnInit, OnDestroy {
 
     this.userService.getUser()
       .subscribe((user) => {
-        this.user.set(user);
-        this.runService.$user.set(user);
+        this.applyUser(user);
 
         this.route.params
           .subscribe((params: Params) => {
@@ -140,25 +141,47 @@ export class HeadlessComponent implements OnInit, OnDestroy {
     }
     this.runService.regAppUser(this.app().id, payload)
       .subscribe(res => {
-        this.user.set(res.user);
-        this.userService.setUser(res.user);
-        this.runService.$user.set(res.user);
+        this.applyUser(res.user);
       });
   }
 
+  /** Keeps `once` an explicit boolean so the one-off gate never depends on nullability. */
+  private applyUser(user: any) {
+    const normalized = user ? { ...user, once: user.once === true } : user;
+    this.user.set(normalized);
+    this.userService.setUser(normalized);
+    this.runService.$user.set(normalized);
+    return normalized;
+  }
+
   onceDone() {
-    this.runService.onceDone(this.app().id, this.user().email, true)
+    const appId = this.app()?.id;
+    const email = this.user()?.email;
+
+    if (this.onceSaving() || !appId || !email) {
+      return;
+    }
+
+    this.onceSaving.set(true);
+    this.onceError.set('');
+
+    this.runService.onceDone(appId, email, true)
       .subscribe({
-        next: res => {
-          this.user.set(res);
-          this.userService.setUser(res);
-          this.runService.$user.set(res);
+        next: () => {
+          this.onceSaving.set(false);
+          // Re-read the user so the gate reflects what was actually persisted.
+          this.userService.getUser().subscribe({
+            next: user => this.applyUser(user),
+            error: () => this.applyUser({ ...this.user(), once: true })
+          });
         },
-        error: err => {
-          this.user.update(u=>({...u, once: true}));
-          this.userService.setUser(this.user());
+        error: () => {
+          this.onceSaving.set(false);
+          this.onceError.set(this.app()?.x?.lang == 'ms'
+            ? 'Rekod persetujuan tidak dapat disimpan. Sila cuba lagi.'
+            : 'We could not save your acceptance. Please try again.');
         }
-      })
+      });
   }
 
   logout() {

@@ -164,4 +164,42 @@ describe('UserService cookie sessions', () => {
     expect(userService.getActualUser().email).toBe('creator@example.com');
     expect(userService.getToken()).toBe('creator-token');
   });
+
+  it('uses the signed-in principal without impersonation when no Run As identity is stored', () => {
+    const userService = TestBed.inject(UserService);
+    userService.setAuth({ accessToken: 'runtime-token' });
+    let resolved: any;
+
+    userService.getUser().subscribe(user => resolved = user);
+
+    const creator = httpTestingController.expectOne(OAUTH.USER_URI);
+    expect(creator.request.headers.has('X-Impersonate-User')).toBeFalse();
+    expect(creator.request.headers.has('X-Impersonate-App')).toBeFalse();
+    creator.flush({ email: 'enduser@example.com', once: null });
+
+    expect(resolved.email).toBe('enduser@example.com');
+    expect(localStorage.getItem('debugAppId')).toBeNull();
+    expect(localStorage.getItem('debugEmail-0')).toBeNull();
+  });
+
+  it('persists the Run As email only when explicitly requested', () => {
+    const userService = TestBed.inject(UserService);
+    userService.setAuth({ accessToken: 'creator-token' });
+    let impersonated: any;
+
+    userService.getUserDebug('preview@example.com', 42).subscribe(user => impersonated = user);
+    const readOnly = httpTestingController.expectOne(`${OAUTH.USER_URI}?appId=42`);
+    expect(readOnly.request.headers.get('X-Impersonate-User')).toBe('preview@example.com');
+    readOnly.flush({ email: 'preview@example.com' });
+
+    expect(impersonated.email).toBe('preview@example.com');
+    expect(localStorage.getItem('debugEmail-42')).toBeNull();
+    expect(localStorage.getItem('debugAppId')).toBeNull();
+
+    userService.getUserDebug('preview@example.com', 42, true).subscribe();
+    httpTestingController.expectOne(`${OAUTH.USER_URI}?appId=42`).flush({ email: 'preview@example.com' });
+
+    expect(localStorage.getItem('debugAppId')).toBe('42');
+    expect(localStorage.getItem('debugEmail-42')).toBe('preview@example.com');
+  });
 });

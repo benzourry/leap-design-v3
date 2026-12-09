@@ -21,7 +21,7 @@ import { UserService } from '../../_shared/service/user.service';
 import { ActivatedRoute, NavigationEnd, NavigationStart, NavigationCancel, NavigationError, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { UtilityService } from '../../_shared/service/utility.service';
 import { NgbCollapse, NgbModal } from '@ng-bootstrap/ng-bootstrap';
-import { PlatformLocation, NgClass, NgStyle } from '@angular/common';
+import { PlatformLocation, NgClass, NgStyle, NgTemplateOutlet } from '@angular/common';
 import { baseApi, base } from '../../_shared/constant.service';
 import { Title } from '@angular/platform-browser';
 import { lastValueFrom } from 'rxjs';
@@ -53,7 +53,7 @@ import { UserAssistantComponent } from '../user-assistant/user-assistant.compone
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink, FaIconComponent, RegisterComponent, PageTitleComponent, NgbCollapse,
-    NgClass, NgStyle, RouterLinkActive, RouterOutlet, SafePipe, IconSplitPipe, ThemeToggleComponent,
+    NgClass, NgStyle, NgTemplateOutlet, RouterLinkActive, RouterOutlet, SafePipe, IconSplitPipe, ThemeToggleComponent,
     UserAssistantComponent
   ]
 })
@@ -96,6 +96,8 @@ export class StartComponent implements OnInit, OnDestroy {
   pushDismissed = signal(localStorage.getItem('pushDismissed') === '1');
   darkMode = signal<boolean>(false);
   screen = signal<any>(null);
+  onceSaving = signal<boolean>(false);
+  onceError = signal<string>('');
   mailboxBadge = signal<number>(0);
   preurl = signal<string>('');
   
@@ -180,11 +182,7 @@ export class StartComponent implements OnInit, OnDestroy {
     // Flattened user > params fetching
     this.userService.getUser().pipe(
       takeUntilDestroyed(this.destroyRef),
-      tap((user) => {
-        this.user.set(user);
-        this.userService.setUser(user);
-        this.runService.$user.set(user);
-      }),
+      tap((user) => this.applyUser(user)),
       switchMap(() => this.route.params)
     ).subscribe((params: Params) => {
       this.$param$ = params;
@@ -460,9 +458,7 @@ export class StartComponent implements OnInit, OnDestroy {
     this.runService.regAppUser(this.app().id, payload)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(res => {
-        this.user.set(res.user);
-        this.userService.setUser(res.user);
-        this.runService.$user.set(res.user);
+        this.applyUser(res.user);
         
         if (!this.frameless()) {
           this.getNavis(this.app().id, this.user().email);
@@ -471,18 +467,49 @@ export class StartComponent implements OnInit, OnDestroy {
       });
   }
 
+  /** Keeps `once` an explicit boolean so the one-off gate never depends on nullability. */
+  private applyUser(user: any) {
+    const normalized = user ? { ...user, once: user.once === true } : user;
+    this.user.set(normalized);
+    this.userService.setUser(normalized);
+    this.runService.$user.set(normalized);
+    return normalized;
+  }
+
   onceDone() {
-    this.runService.onceDone(this.app().id, this.user()?.email, true)
+    const appId = this.app()?.id;
+    const email = this.user()?.email;
+
+    if (this.onceSaving() || !appId || !email) {
+      return;
+    }
+
+    this.onceSaving.set(true);
+    this.onceError.set('');
+
+    this.runService.onceDone(appId, email, true)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: res => {
-          this.user.set(res);
-          this.userService.setUser(res);
-          this.runService.$user.set(res);
+        next: () => {
+          this.onceSaving.set(false);
+          // Re-read the user so the gate reflects what was actually persisted.
+          this.userService.getUser()
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+              next: user => this.applyUser(user),
+              error: () => this.applyUser({ ...this.user(), once: true })
+            });
+          this.router.navigate([this.startPage()], {
+            relativeTo: this.route,
+            queryParams: this.route.snapshot.queryParams,
+            replaceUrl: true
+          });
         },
         error: () => {
-          this.user.update(u => ({ ...u, once: true }));
-          this.userService.setUser(this.user());
+          this.onceSaving.set(false);
+          this.onceError.set(this.app()?.x?.lang == 'ms'
+            ? 'Rekod persetujuan tidak dapat disimpan. Sila cuba lagi.'
+            : 'We could not save your acceptance. Please try again.');
         }
       });
   }

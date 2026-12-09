@@ -268,7 +268,7 @@ export class EditorComponent implements OnInit {
             if (!runas) return;
 
             localStorage.setItem('debugAppId', String(appId));
-            this.userService.getUserDebug(runas, appId)
+            this.userService.getUserDebug(runas, appId, true)
                 .pipe(takeUntilDestroyed(this.destroyRef))
                 .subscribe({
                     next: () => {

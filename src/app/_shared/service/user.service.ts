@@ -68,6 +68,12 @@ export class UserService {
       localStorage.setItem(`debugEmail-${previousDebugAppId}`, previousDebugEmail);
     }
     localStorage.removeItem('debugEmail');
+    // Older builds stored the signed-in user under app id 0, which put every
+    // /run/ and /embed/ request into impersonation mode with an invalid app.
+    localStorage.removeItem('debugEmail-0');
+    if (localStorage.getItem('debugAppId') === '0') {
+      localStorage.removeItem('debugAppId');
+    }
     for (let index = localStorage.length - 1; index >= 0; index--) {
       const key = localStorage.key(index);
       if (key?.startsWith('user-')) {
@@ -264,14 +270,14 @@ export class UserService {
    * Ensure get fresh userinfo with user debug endpoint
    */
   getUser(): Observable<any> {
-    const debugAppId = +localStorage.getItem('debugAppId');
-    const debugEmail = localStorage.getItem(`debugEmail-${debugAppId}`);
-    if (debugEmail) {
+    const debugAppId = Number(localStorage.getItem('debugAppId') ?? 0);
+    const debugEmail = debugAppId > 0 ? localStorage.getItem(`debugEmail-${debugAppId}`) : null;
+    if (debugAppId > 0 && debugEmail) {
       return this.getUserDebug(debugEmail, debugAppId);
     }
-    return this.getCreator().pipe(
-      switchMap(creator => this.getUserDebug(creator.email, debugAppId))
-    );
+    // No Run As identity stored: the signed-in principal is already the user for this app,
+    // so impersonating would target the wrong record (or be rejected by the server).
+    return this.getCreator().pipe(tap(creator => this.user = of(creator)));
   }
 
   // getUserDebug(email: string, appId: number): Observable<any> {
@@ -313,15 +319,17 @@ export class UserService {
   //   }
   // }
 
-  getUserDebug(email: string, appId: number): Observable<any> {
+  getUserDebug(email: string, appId: number, persistRunAs = false): Observable<any> {
     if (!this.getAuth()) {
       this.router.navigate(['/login']);
       return of();
     } else {
       
-      // Keep impersonation context available while navigating into Run/Embed.
-      window.localStorage.setItem("debugAppId", String(appId));
-      window.localStorage.setItem(`debugEmail-${appId}`, email);
+      if (persistRunAs) {
+        // Keep impersonation context available while navigating into Run/Embed.
+        window.localStorage.setItem("debugAppId", String(appId));
+        window.localStorage.setItem(`debugEmail-${appId}`, email);
+      }
 
       // 2. We must manually attach the impersonation headers for THIS specific request,
       // because the user hasn't been routed to /run/ yet, so the interceptor won't do it.
