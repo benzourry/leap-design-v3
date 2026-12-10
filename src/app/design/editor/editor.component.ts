@@ -10,6 +10,7 @@ import { UserService } from '../../_shared/service/user.service';
 import { ActivatedRoute, NavigationEnd, PRIMARY_OUTLET, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AppService } from '../../service/app.service';
 import { PlatformLocation } from '@angular/common';
+import { Clipboard } from '@angular/cdk/clipboard';
 import { NgbUnixTimestampAdapter } from '../../_shared/service/date-adapter';
 import { UtilityService } from '../../_shared/service/utility.service';
 import { AppEditComponent } from '../../_shared/modal/app-edit/app-edit.component';
@@ -84,6 +85,7 @@ export class EditorComponent implements OnInit {
     readonly viewport = inject(ViewportService);
 
     private modalService = inject(NgbModal);
+    private clipboard = inject(Clipboard);
     private userService = inject(UserService);
     private route = inject(ActivatedRoute);
     private appService = inject(AppService);
@@ -224,12 +226,22 @@ export class EditorComponent implements OnInit {
         this.assistantPanel.open(tab);
     }
 
-    popShare(id: any) {
-        const currentApp = this.app();
-        let separator = currentApp?.live ? '.' : '--dev.';
-        let note = currentApp?.live ? '' : '* Please note that this app is currently in DEV mode';
-        let url = currentApp.appPath ? currentApp.appPath + separator + domainBase : domainBase + "/#/run/" + id;
-        prompt('App URL (Press Ctrl+C to copy)\n' + note, url);
+    readonly shareUrl = computed(() => {
+        const app = this.app();
+        if (!app) return '';
+        const separator = app.live ? '.' : '--dev.';
+        return app.appPath ? app.appPath + separator + domainBase : domainBase + "/#/run/" + app.id;
+    });
+
+    popShare(content: TemplateRef<unknown>) {
+        history.pushState(null, null, window.location.href);
+        this.modalService.open(content, { ariaLabelledBy: 'share-title' }).result.then(() => { }, () => { });
+    }
+
+    copyShareUrl() {
+        if (this.clipboard.copy(this.shareUrl())) {
+            this.toastService.show('App URL copied to clipboard', { classname: 'bg-success text-light' });
+        }
     }
 
     getCopyRequestList() {

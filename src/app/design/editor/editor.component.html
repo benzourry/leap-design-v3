@@ -45,7 +45,7 @@
           <a type="button" class="btn btn-round btn-outline-secondary border-0 ms-1" routerLink="/design/{{app()?.id}}/summary" routerLinkActive="active" title="Summary" aria-label="Summary">
             <fa-icon [icon]="['fas','chart-bar']" [fixedWidth]="true"></fa-icon>
           </a>
-          <button type="button" class="btn btn-round btn-outline-secondary border-0 ms-1" (click)="popShare(app()?.id)" title="Share" aria-label="Share">
+          <button type="button" class="btn btn-round btn-outline-secondary border-0 ms-1" (click)="popShare(shareTpl)" title="Share" aria-label="Share">
             <fa-icon [icon]="['fas','share-alt']" [fixedWidth]="true"></fa-icon>
           </button>
           <button type="button" class="btn btn-round btn-outline-secondary border-0 ms-1" (click)="editApp(appEditTpl, app())" title="App settings" aria-label="App settings">
@@ -187,6 +187,26 @@
 }
 
 </div>
+
+<ng-template #shareTpl let-modal>
+  <div class="modal-header">
+    <h2 class="modal-title fs-5" id="share-title">Share App URL</h2>
+    <button type="button" class="btn-close" aria-label="Close" (click)="modal.dismiss()"></button>
+  </div>
+  <div class="modal-body">
+    @if (!app()?.live) {
+      <p class="text-secondary small mb-2">This app is currently in DEV mode.</p>
+    }
+    <input type="text" class="form-control" [value]="shareUrl()" readonly aria-label="App URL">
+  </div>
+  <div class="modal-footer justify-content-between">
+    <button type="button" class="btn btn-round" (click)="modal.dismiss()">Close</button>
+    <button type="button" class="btn btn-round btn-success pe-2" (click)="copyShareUrl()">
+      <fa-icon [icon]="['fas', 'copy']" class="me-2"></fa-icon>
+      Copy
+    </button>
+  </div>
+</ng-template>
 
 <ng-template #runAsTpl let-modal>
   <div class="modal-header">
