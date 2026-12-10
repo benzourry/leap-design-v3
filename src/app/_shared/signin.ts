@@ -30,6 +30,29 @@ export const SIGNIN_PROVIDERS: readonly SigninProvider[] = [
   { key: 'local', name: 'Use Email (Signup)', icon: ['far', 'envelope'], legacyFlags: ['useEmail', 'useLocal'] },
 ];
 
+/**
+ * Label shown on the sign-in button: the per-app override stored in
+ * `app.x.signinLbl`, falling back to the provider's default name.
+ */
+export function signinLabel(app: any, key: string, fallback: string): string {
+  const label = app?.x?.signinLbl?.[key];
+  const trimmed = typeof label === 'string' ? label.trim() : '';
+  return trimmed || fallback;
+}
+
+/** Stores a per-app label override. A blank or unchanged label resets to the default. */
+export function setSigninLabel(app: any, key: string, label: string, fallback: string): void {
+  if (!app) return;
+  const labels = { ...(app.x?.signinLbl || {}) };
+  const trimmed = (label ?? '').trim();
+  if (trimmed && trimmed !== fallback) labels[key] = trimmed;
+  else delete labels[key];
+
+  app.x = app.x || {};
+  if (Object.keys(labels).length) app.x.signinLbl = labels;
+  else delete app.x.signinLbl;
+}
+
 export function parseSigninIcon(icon?: string): IconProp {
   if (!icon) return ['fas', 'id-card'];
   const [prefix, name] = icon.split(':');
@@ -54,6 +77,15 @@ export function normalizeSigninProviders(app: any): string[] {
   }
   for (const provider of SIGNIN_PROVIDERS) {
     for (const flag of provider.legacyFlags ?? []) delete app[flag];
+  }
+
+  // Labels of providers that are no longer enabled would otherwise resurface later.
+  const labels = app.x?.signinLbl;
+  if (labels && typeof labels === 'object') {
+    for (const key of Object.keys(labels)) {
+      if (!enabled.includes(key)) delete labels[key];
+    }
+    if (!Object.keys(labels).length) delete app.x.signinLbl;
   }
 
   app.enabledSignin = enabled;

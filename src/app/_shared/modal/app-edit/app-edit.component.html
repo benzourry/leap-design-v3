@@ -147,13 +147,14 @@
                   <div class="d-flex justify-content-between align-items-baseline mb-2">
                     <label class="reka-label mb-0">Sign-in with</label>
                     @if (signinTiles.length) {
-                      <span class="text-body-secondary small">Drag or use the arrows to reorder</span>
+                      <span class="text-body-secondary small">Drag to reorder · click label to rename</span>
                     }
                   </div>
                   <div class="signin-tiles" cdkDropList  cdkDropListOrientation="mixed"
                     (cdkDropListDropped)="dropSigninProvider($event)">
                     @for (tile of signinTiles; track tile.key) {
-                      <div cdkDrag [cdkDragData]="tile.key" cdkDragPreviewClass="shadow-lg"
+                      <div cdkDrag [cdkDragData]="tile.key" [cdkDragDisabled]="editingSignin === tile.key"
+                        cdkDragPreviewClass="shadow-lg"
                         class="select-tile provider-tile signin-tile position-relative gap-1 pt-4 pb-2 text-body-secondary user-select-none">
                         <div class="tile-toolbar position-absolute top-0 start-0 end-0 d-flex align-items-center justify-content-between px-1 pt-1">
                           <div class="d-flex align-items-center gap-1">
@@ -173,14 +174,28 @@
                                 <fa-icon [icon]="['fas','pen']" [fixedWidth]="true"></fa-icon>
                               </button>
                             }
-                            <button type="button" class="tile-action-btn tile-remove-btn" title="Remove provider"
-                              aria-label="Remove provider" (click)="removeSigninProvider(tile.key, $event)">
+                            <button type="button" class="tile-action-btn tile-remove-btn"
+                              [title]="editingSignin === tile.key ? 'Cancel rename' : 'Remove provider'"
+                              [attr.aria-label]="editingSignin === tile.key ? 'Cancel rename' : 'Remove provider'"
+                              (pointerdown)="holdRenameFocus(tile.key, $event)"
+                              (click)="removeSigninProvider(tile.key, $event)">
                               <fa-icon [icon]="['fas','xmark']" [fixedWidth]="true"></fa-icon>
                             </button>
                           </div>
                         </div>
                         <fa-icon class="fs-5" [icon]="tile.icon" [fixedWidth]="true"></fa-icon>
-                        <div class="tile-name text-break small fw-medium lh-sm text-body" [title]="tile.name">{{ tile.name }}</div>
+                        @if (editingSignin === tile.key) {
+                          <input #renameInput type="text" class="form-control form-control-sm text-center py-0 px-1" maxlength="32"
+                            [placeholder]="tile.name" [attr.aria-label]="'Rename ' + tile.name"
+                            [(ngModel)]="renameValue" [ngModelOptions]="{standalone: true}"
+                            (keydown.enter)="commitRename(tile)" (keydown.escape)="cancelRename($event)"
+                            (blur)="commitRename(tile)">
+                        } @else {
+                          <button type="button" [title]="renameHint(tile)" (click)="startRename(tile, $event)"
+                            class="btn btn-link btn-sm tile-name text-body text-decoration-none p-0 lh-sm fw-medium text-break">
+                            {{ tile.label }}
+                          </button>
+                        }
                         @if (tile.custom) {
                           <span class="badge rounded-pill fw-medium text-body-secondary bg-body-tertiary">Custom</span>
                         }

@@ -133,6 +133,129 @@ describe('AppEditComponent', () => {
     expect(tileNames()).toEqual(['Google Account']);
   });
 
+  it('renames a sign-in provider inline into x.signinLbl', () => {
+    const component = fixture.componentInstance;
+    component.addBuiltinProvider('google');
+    fixture.detectChanges();
+
+    host.querySelector<HTMLButtonElement>('.signin-tiles .tile-name')!.click();
+    fixture.detectChanges();
+
+    const input = host.querySelector<HTMLInputElement>('.signin-tiles input.form-control')!;
+    expect(input.placeholder).toBe('Google Account');
+    // the editor must fit inside the tile's own cell instead of widening it
+    expect(input.getBoundingClientRect().width)
+      .toBeLessThanOrEqual((input.closest('.signin-tile') as HTMLElement).clientWidth);
+    // typing can start immediately, which also makes blur-to-commit reliable
+    expect(document.activeElement).toBe(input);
+    input.value = 'Google Workspace';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+
+    expect(component._data.x.signinLbl).toEqual({ google: 'Google Workspace' });
+    expect(host.querySelector('.signin-tiles .tile-name')!.textContent?.trim()).toBe('Google Workspace');
+
+    // Clearing the label falls back to the catalog name
+    host.querySelector<HTMLButtonElement>('.signin-tiles .tile-name')!.click();
+    fixture.detectChanges();
+    const cleared = host.querySelector<HTMLInputElement>('.signin-tiles input.form-control')!;
+    cleared.value = '';
+    cleared.dispatchEvent(new Event('input'));
+    cleared.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+
+    expect(component._data.x.signinLbl).toBeUndefined();
+    expect(host.querySelector('.signin-tiles .tile-name')!.textContent?.trim()).toBe('Google Account');
+  });
+
+  it('cancels an inline rename on escape', () => {
+    const component = fixture.componentInstance;
+    component.addBuiltinProvider('google');
+    fixture.detectChanges();
+
+    host.querySelector<HTMLButtonElement>('.signin-tiles .tile-name')!.click();
+    fixture.detectChanges();
+    const input = host.querySelector<HTMLInputElement>('.signin-tiles input.form-control')!;
+    input.value = 'Discarded';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+
+    expect(component._data.x.signinLbl).toBeUndefined();
+    expect(host.querySelector('.signin-tiles .tile-name')!.textContent?.trim()).toBe('Google Account');
+  });
+
+  it('treats the tile remove button as cancel while renaming', () => {
+    const component = fixture.componentInstance;
+    component.addBuiltinProvider('google');
+    fixture.detectChanges();
+
+    host.querySelector<HTMLButtonElement>('.signin-tiles .tile-name')!.click();
+    fixture.detectChanges();
+
+    const remove = host.querySelector<HTMLButtonElement>('.tile-remove-btn')!;
+    expect(remove.title).toBe('Cancel rename');
+
+    remove.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    remove.click();
+    fixture.detectChanges();
+
+    expect(component.editingSignin).toBeNull();
+    expect(component._data.enabledSignin).toEqual(['google']);
+    expect(host.querySelector('.signin-tiles .tile-name')!.textContent?.trim()).toBe('Google Account');
+
+    // Once the editor is closed the same button removes the provider again.
+    host.querySelector<HTMLButtonElement>('.tile-remove-btn')!.click();
+    fixture.detectChanges();
+    expect(component._data.enabledSignin).toEqual([]);
+  });
+
+  it('commits an open rename when another tile is renamed', () => {
+    const component = fixture.componentInstance;
+    component.addBuiltinProvider('google');
+    component.addBuiltinProvider('github');
+    fixture.detectChanges();
+
+    host.querySelectorAll<HTMLButtonElement>('.signin-tiles .tile-name')[0].click();
+    fixture.detectChanges();
+    const input = host.querySelector<HTMLInputElement>('.signin-tiles input.form-control')!;
+    input.value = 'Google Workspace';
+    input.dispatchEvent(new Event('input'));
+
+    host.querySelectorAll<HTMLButtonElement>('.signin-tiles .tile-name')[0].click();
+    fixture.detectChanges();
+
+    expect(component._data.x.signinLbl).toEqual({ google: 'Google Workspace' });
+    expect(component.editingSignin).toBe('github');
+  });
+
+  it('keeps an open rename when the dialog is confirmed', () => {
+    const component = fixture.componentInstance;
+    component.addBuiltinProvider('google');
+    fixture.detectChanges();
+
+    host.querySelector<HTMLButtonElement>('.signin-tiles .tile-name')!.click();
+    fixture.detectChanges();
+    const input = host.querySelector<HTMLInputElement>('.signin-tiles input.form-control')!;
+    input.value = 'Google Workspace';
+    input.dispatchEvent(new Event('input'));
+
+    component.done(component._data);
+
+    expect(component._data.x.signinLbl).toEqual({ google: 'Google Workspace' });
+  });
+
+  it('drops labels of providers that are no longer enabled', () => {
+    fixture.componentRef.setInput('data', {
+      id: 1, title: 'Test', appPath: 'test', enabledSignin: ['google'],
+      x: { signinLbl: { google: 'Google Workspace', github: 'GitHub Enterprise' } }
+    });
+    fixture.componentInstance.ngOnInit();
+
+    expect(fixture.componentInstance._data.x.signinLbl).toEqual({ google: 'Google Workspace' });
+  });
+
   it('reorders sign-in providers dropped onto a new position', () => {
     const component = fixture.componentInstance;
     component.addBuiltinProvider('google');

@@ -1,4 +1,4 @@
-import { Component, OnInit, input, model, ChangeDetectorRef, inject, signal, DestroyRef, viewChild } from '@angular/core';
+import { Component, OnInit, input, model, ChangeDetectorRef, inject, signal, DestroyRef, viewChild, ElementRef, effect } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AppService } from '../../../service/app.service';
 import { NgbNav, NgbNavItem, NgbNavItemRole, NgbNavLink, NgbNavLinkBase, NgbNavContent, NgbNavOutlet, NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
@@ -16,13 +16,15 @@ import { ChangeDetectionStrategy } from '@angular/core';
 import { EditCustomProviderComponent } from '../edit-custom-provider/edit-custom-provider.component';
 import { FormService } from '../../../service/form.service';
 import { newPrivacyId, newPrivacySettings, PrivacySettings } from '../../privacy';
-import { normalizeSigninProviders, parseSigninIcon, SigninProvider, SIGNIN_PROVIDERS } from '../../signin';
+import { normalizeSigninProviders, parseSigninIcon, setSigninLabel, SigninProvider, SIGNIN_PROVIDERS, signinLabel } from '../../signin';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 import type { IconProp } from '@fortawesome/fontawesome-svg-core';
 
 export interface SigninTile extends SigninProvider {
   custom?: boolean;
   source?: any;
+  /** Label shown on the sign-in button, including any per-app override. */
+  label: string;
 }
 
 @Component({
@@ -69,6 +71,15 @@ export class AppEditComponent implements OnInit {
   readonly signinProviders = SIGNIN_PROVIDERS;
   providerSearch = '';
   private providerPickerRef?: NgbModalRef;
+  /** Key of the provider whose name is being renamed inline. */
+  editingSignin: string | null = null;
+  renameValue = '';
+  private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
+
+  constructor() {
+    // Focus and select the label as soon as the inline editor renders.
+    effect(() => this.renameInput()?.nativeElement.select());
+  }
 
   themes: any[] = [
     { name: "BarBlue", color: "#0747a6" },
@@ -224,21 +235,25 @@ export class AppEditComponent implements OnInit {
   private resolveSigninProvider(key: string): SigninTile | null {
     const builtin = SIGNIN_PROVIDERS.find(provider => provider.key === key);
     if (builtin) {
-      return this.isProviderAllowed(builtin) ? { ...builtin } : null;
+      return this.isProviderAllowed(builtin) ? this.signinTile({ ...builtin }) : null;
     }
 
     const custom = this.customProviders().find(provider => provider.registrationId === key);
     if (custom) {
-      return {
+      return this.signinTile({
         key,
         name: custom.clientName || key,
         icon: parseSigninIcon(custom.icon),
         custom: true,
         source: custom
-      };
+      });
     }
 
-    return { key, name: key, icon: ['fas', 'id-card'] as IconProp };
+    return this.signinTile({ key, name: key, icon: ['fas', 'id-card'] as IconProp });
+  }
+
+  private signinTile(tile: Omit<SigninTile, 'label'>): SigninTile {
+    return { ...tile, label: signinLabel(this._data, tile.key, tile.name) };
   }
 
   private isProviderAllowed(provider: SigninProvider): boolean {
@@ -288,6 +303,12 @@ export class AppEditComponent implements OnInit {
 
   removeSigninProvider(key: string, event?: Event) {
     event?.stopPropagation();
+    // The tile's ✕ doubles as the inline editor's cancel, so the instinctive click
+    // closes the rename instead of silently deleting the provider.
+    if (this.editingSignin === key) {
+      this.cancelRename();
+      return;
+    }
     this._data.enabledSignin = this.enabledSignin.filter(id => id !== key);
     this.cdr.markForCheck();
   }
@@ -306,6 +327,47 @@ export class AppEditComponent implements OnInit {
   editCustomProvider(provider: any, event?: Event) {
     event?.stopPropagation();
     this.openCustomProvider(provider);
+  }
+
+  startRename(tile: SigninTile, event?: Event) {
+    event?.stopPropagation();
+    this.commitActiveRename();
+    this.editingSignin = tile.key;
+    this.renameValue = tile.label;
+    this.cdr.markForCheck();
+  }
+
+  /**
+   * Pressing the tile's ✕ keeps the caret in the input, so the blur-commit cannot
+   * fire and the click is still seen as "cancel" rather than "remove".
+   */
+  holdRenameFocus(key: string, event: Event) {
+    if (this.editingSignin === key) event.preventDefault();
+  }
+
+  commitRename(tile: SigninTile) {
+    if (this.editingSignin !== tile.key) return;
+    setSigninLabel(this._data, tile.key, this.renameValue, tile.name);
+    this.editingSignin = null;
+    this.cdr.markForCheck();
+  }
+
+  private commitActiveRename() {
+    const active = this.signinTiles.find(tile => tile.key === this.editingSignin);
+    if (active) this.commitRename(active);
+  }
+
+  cancelRename(event?: Event) {
+    // Cancelling must not also close the dialog (ng-bootstrap listens for Escape on the modal window).
+    event?.stopPropagation();
+    this.editingSignin = null;
+    this.cdr.markForCheck();
+  }
+
+  renameHint(tile: SigninTile): string {
+    return tile.label === tile.name
+      ? 'Click to rename'
+      : `Renamed from ${tile.name} — click to rename`;
   }
 
   openProviderPicker(content: any) {
@@ -438,6 +500,7 @@ export class AppEditComponent implements OnInit {
   }
 
   done(data: any) {
+    this.commitActiveRename();
     if (data) normalizeSigninProviders(data);
     if (this.privacy && JSON.stringify(this.privacy) !== this.initialPrivacy) {
       const previous: PrivacySettings | null = JSON.parse(this.initialPrivacy);
