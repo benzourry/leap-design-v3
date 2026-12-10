@@ -1,4 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
+import { faAlignLeft, faCompress, faExpand, faSearch, faUndo } from '@fortawesome/free-solid-svg-icons';
+import { faMinusSquare, faPlusSquare } from '@fortawesome/free-regular-svg-icons';
 
 import { NgCmComponent } from './ng-cm.component';
 
@@ -8,9 +12,13 @@ describe('NgCmComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-    imports: [NgCmComponent]
+    imports: [NgCmComponent],
+    providers: [provideHttpClient()]
 })
     .compileComponents();
+    TestBed.inject(FaIconLibrary).addIcons(
+      faUndo, faSearch, faAlignLeft, faExpand, faCompress, faPlusSquare, faMinusSquare
+    );
   });
 
   beforeEach(() => {

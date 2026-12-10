@@ -11,7 +11,7 @@ import {
   placeholder, EditorViewConfig, lineNumbers, highlightActiveLineGutter, 
   highlightSpecialChars, drawSelection, dropCursor, rectangularSelection, 
   crosshairCursor, highlightActiveLine, keymap, KeyBinding, Decoration, 
-  DecorationSet, ViewPlugin, ViewUpdate 
+  DecorationSet, ViewPlugin, ViewUpdate
 } from '@codemirror/view';
 import { Compartment, EditorState, Transaction } from '@codemirror/state';
 import { 
@@ -23,11 +23,15 @@ import {
 } from '@codemirror/language';
 import { history, defaultKeymap, historyKeymap } from '@codemirror/commands';
 import { highlightSelectionMatches, searchKeymap, openSearchPanel, search, closeSearchPanel } from '@codemirror/search';
-import { closeBrackets, autocompletion, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
+import { closeBrackets, autocompletion, closeBracketsKeymap, closeCompletion, completionKeymap } from '@codemirror/autocomplete';
 import { ElementBase } from '../../../run/_component/element-base';
 import { ThemeService } from '../../service/theme.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgbDropdown, NgbDropdownItem, NgbDropdownMenu, NgbDropdownToggle } from '@ng-bootstrap/ng-bootstrap';
+import { finalize } from 'rxjs';
+import { ASSISTANT_COMPLETION_PREFIX_CHARS, ASSISTANT_COMPLETION_SUFFIX_CHARS } from '../../../design/editor/assistant/assistant-api.contract';
+import { AiCompletionService } from './ai-completion.service';
+import { ghostSetup, setGhost } from './ghost-text';
 
 export const CUSTOMINPUT_VALUE_ACCESSOR: Provider = {
   provide: NG_VALUE_ACCESSOR,
@@ -295,11 +299,18 @@ export class NgCmComponent extends ElementBase<any> implements AfterViewInit, On
   subType = input<string>('');
   skipCheck = input<boolean>(false);
   label = input<string>('');
-  
+  /** Offer inline AI suggestions at the caret. Needs the backend assistant endpoint. */
+  aiComplete = input<boolean>(true);
+
   // Converted to signals
   isFullscreen = signal<boolean>(false);
   codeStatus = signal<string>("");
   isAssignmentError = signal<boolean>(false);
+  aiCompleting = signal<boolean>(false);
+
+  private readonly aiCompletion = inject(AiCompletionService);
+  /** Flips to false for the session once the backend reports no usable assistant. */
+  readonly aiAvailable = this.aiCompletion.available;
 
   codemirrorhost = viewChild.required<ElementRef>('codemirrorhost'); 
 
@@ -424,6 +435,7 @@ export class NgCmComponent extends ElementBase<any> implements AfterViewInit, On
         }
       }),
       keymap.of([indentWithTab]),
+      ...(this.aiComplete() ? ghostSetup(() => this.requestAiCompletion()) : []),
       foldGutter({
         markerDOM: (open) => {
           const g = document.createElement("div");
@@ -734,6 +746,42 @@ export class NgCmComponent extends ElementBase<any> implements AfterViewInit, On
       changes: { from: range.from, to: range.to, insert: text },
       selection: { anchor: range.from + text.length }
     });
+  }
+
+  /**
+   * Asks the creator's assistant for one inline suggestion at the caret. On demand only: the
+   * surrounding code leaves the browser only when the creator presses the shortcut or the
+   * toolbar button.
+   */
+  requestAiCompletion() {
+    if (!this.aiComplete() || this.readOnly() || this.aiCompleting()) return;
+
+    const view = this.editor;
+    if (!view) return;
+
+    // A toolbar click puts the focus on the button, and Tab then walks the buttons instead of
+    // accepting the suggestion.
+    view.focus();
+
+    const { from, to } = view.state.selection.main;
+    const prefix = view.state.sliceDoc(Math.max(0, from - ASSISTANT_COMPLETION_PREFIX_CHARS), from);
+    const suffix = view.state.sliceDoc(to, Math.min(view.state.doc.length, to + ASSISTANT_COMPLETION_SUFFIX_CHARS));
+    if (!prefix.trim() && !suffix.trim()) return;
+
+    view.dispatch({ effects: setGhost.of(null) });
+    this.aiCompleting.set(true);
+
+    this.aiCompletion
+      .complete({ prefix, suffix, lang: this.lang() || 'javascript' })
+      .pipe(finalize(() => this.aiCompleting.set(false)))
+      .subscribe(text => {
+        // Ignore an answer the caret has already moved away from.
+        if (!text || !this.editor || this.editor.state.selection.main.head !== from) return;
+        // The popup would otherwise keep Tab for itself: the html completion source has something
+        // to offer for every word.
+        closeCompletion(this.editor);
+        this.editor.dispatch({ effects: setGhost.of(text) });
+      });
   }
 
   checkCode = (code: string) => {

@@ -11,7 +11,12 @@ export const ASSISTANT_API = {
   selectProfile: (id: number) => `${baseApi}/assistant/profiles/${id}/select`,
   plan: (appId: number) => `${baseApi}/assistant/${appId}/plan`,
   planStream: (appId: number) => `${baseApi}/assistant/${appId}/plan-stream`,
+  complete: () => `${baseApi}/assistant/complete`,
 };
+
+/** How much surrounding code is sent with an inline completion request. */
+export const ASSISTANT_COMPLETION_PREFIX_CHARS = 2000;
+export const ASSISTANT_COMPLETION_SUFFIX_CHARS = 400;
 
 /** Hard limit so a runaway plan cannot be applied in one go. */
 export const ASSISTANT_MAX_ACTIONS = 60;

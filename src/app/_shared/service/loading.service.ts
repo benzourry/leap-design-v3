@@ -1,4 +1,12 @@
 import { Injectable, signal } from "@angular/core";
+import { HttpContextToken } from "@angular/common/http";
+
+/**
+ * Set on requests that should not raise the global loading overlay, e.g. inline code
+ * completion, where a full-screen spinner would interrupt typing.
+ */
+export const SKIP_LOADING = new HttpContextToken<boolean>(() => false);
+
 // import { BehaviorSubject } from "rxjs";
 
 @Injectable({

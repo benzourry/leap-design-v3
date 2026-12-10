@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { faAlignLeft, faCode, faExpand, faPlus, faSearch, faSitemap, faTrash, faUndo } from '@fortawesome/free-solid-svg-icons';
@@ -12,7 +13,8 @@ describe('QueryBuilderComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [QueryBuilderComponent]
+      imports: [QueryBuilderComponent],
+      providers: [provideHttpClient()]
     }).compileComponents();
 
     TestBed.inject(FaIconLibrary).addIcons(

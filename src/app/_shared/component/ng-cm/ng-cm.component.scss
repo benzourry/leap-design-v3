@@ -158,6 +158,19 @@
 }
 
 /* ==========================================================================
+   AI GHOST TEXT (inline completion)
+   ========================================================================== */
+::ng-deep .cm-ghost-text {
+  /* A suggestion, not content: faint, italic, and never clickable or selectable. */
+  white-space: pre-wrap;
+  font-style: italic;
+  opacity: 0.55;
+  color: var(--bs-secondary-color, #6c757d);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ==========================================================================
    FULLSCREEN MODE OVERRIDES
    ========================================================================== */
 .cm-fullscreen-mode {

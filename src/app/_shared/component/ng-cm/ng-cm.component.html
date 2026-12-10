@@ -45,6 +45,19 @@
         <fa-icon [icon]="['fas', 'align-left']" [fixedWidth]="true"></fa-icon> Format
       </button>
 
+      @if (aiComplete() && aiAvailable()) {
+        <button type="button"
+                class="btn btn-xs d-inline-flex align-items-center gap-1"
+                title="Suggest code with AI (Ctrl+Shift+Space)"
+                [disabled]="readOnly() || aiCompleting()"
+                (click)="requestAiCompletion()">
+          AI
+          @if (aiCompleting()) {
+            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+          }
+        </button>
+      }
+
       <button type="button" class="btn btn-xs ms-auto" 
               title="{{ isFullscreen() ? 'Exit Fullscreen' : 'Fullscreen' }}" 
               (click)="toggleFullscreen()">
