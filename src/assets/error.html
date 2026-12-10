@@ -32,7 +32,8 @@
 
 <script>
     var messageContent = document.getElementById("msg-c");
-    messageContent.innerHTML = window.localStorage.getItem("error");
+    // Message may echo user-supplied text (e.g. the email that was rejected), so render as text.
+    messageContent.textContent = window.localStorage.getItem("error") || "We could not complete your sign-in.";
     var nextButton = document.getElementById("nextUrl");
     if (window.localStorage.getItem("nextUrl")){
         nextButton.style.display='inline-block';

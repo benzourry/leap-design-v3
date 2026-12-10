@@ -311,17 +311,21 @@ export class UserComponent implements OnInit {
         if (data.bulkReg) {
           this.runService.saveAppUserBulk(this.app().id, payload)
             .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe(user => {
+            .subscribe({ next: user => {
               this.toastService.show("Users successfully registered", { classname: 'bg-success text-light' });
               this.getAppUserList(this.pageNumber(), this.params);
-            })
+            }, error: err => {
+              this.toastService.show(err.error?.message || "Users could not be registered", { classname: 'bg-danger text-light' });
+            }})
         } else {
           this.runService.saveAppUser(this.app().id, payload)
             .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe(user => {
+            .subscribe({ next: user => {
               this.toastService.show("User successfully registered", { classname: 'bg-success text-light' });
               this.getAppUserList(this.pageNumber(), this.params);
-            })
+            }, error: err => {
+              this.toastService.show(err.error?.message || "User could not be registered", { classname: 'bg-danger text-light' });
+            }})
         }
       }, res => { })
   }

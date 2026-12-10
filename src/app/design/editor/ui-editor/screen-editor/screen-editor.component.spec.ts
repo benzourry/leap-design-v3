@@ -153,6 +153,25 @@ describe('ScreenEditorComponent palette', () => {
     });
   }
 
+  it('lazily initialises calendar options for screens saved before they existed', () => {
+    component.curScreen.type = 'calendar';
+    component.curScreen.data = {};
+
+    expect(component.cal).toEqual({});
+    component.cal.viewSwitch = true;
+
+    expect(component.curScreen.data.calendar).toEqual({ viewSwitch: true });
+  });
+
+  it('edits the calendar event popup and calendar options', () => {
+    component.curScreen.type = 'calendar';
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-snippet-target="calendarpopup"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#calViewSwitch')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#calClickToAdd')).not.toBeNull();
+  });
+
   it('inserts into CodeMirror and blocks insertion during TimeWarp', async () => {
     fixture.detectChanges();
     fixture.detectChanges();

@@ -16,6 +16,11 @@ export class CreatorGuardService {
   ) { }
 
   canActivate(route: ActivatedRouteSnapshot, state: RouterStateSnapshot): boolean | Observable<boolean> {
+    // A failed sign-in redirects back with `error`; surface it even if an older session is still alive.
+    if (getQuery('error') && !getQuery('apiKey') && !getQuery('accessToken') && !getQuery('token')) {
+      return this.showSignInError(getQuery('error'));
+    }
+
     if (this.userService.isLoggedIn()) {
       return true;
     }
@@ -93,17 +98,21 @@ export class CreatorGuardService {
     }
 
     if (error) {
-      const split = error.split('|');
-      localStorage.setItem('error', split[0]);
-      if (split.length > 1) {
-        localStorage.setItem('nextUrl',
-          `${OAUTH.AUTH_URI}/${split[1]}?appId=-1&client_context=designer&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`);
-      }
-      window.location.href = '/assets/error.html';
-      return of(false);
+      return this.showSignInError(error);
     }
 
     this.router.navigate(['/login'], { queryParams: { redirect: state.url } });
+    return of(false);
+  }
+
+  private showSignInError(error: string): Observable<boolean> {
+    const split = error.split('|');
+    localStorage.setItem('error', split[0]);
+    if (split.length > 1) {
+      localStorage.setItem('nextUrl',
+        `${OAUTH.AUTH_URI}/${split[1]}?appId=-1&client_context=designer&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`);
+    }
+    window.location.href = '/assets/error.html';
     return of(false);
   }
 

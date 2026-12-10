@@ -53,8 +53,9 @@ const sym2tag = { table_: 'table', tr_: 'tr', td_: 'td', th_: 'th', tbody_: 'tbo
 const htmlEntities = {'&lt;': '<','&gt;': '>','&amp;': '&','&quot;': '"','&#39;': "'",'&apos;': "'"};
 
 
-// Updated cache type to store the compiled Function
-const tplCache = new Map<string, Function>();
+// scopeId -> template source -> compiled Function
+const tplCache = new Map<string, Map<string, Function>>();
+const TPL_CACHE_LIMIT = 500;
 
 export function compileTpl(templateText: string, data: any, scopeId: string): string {
   if (!templateText) return "";
@@ -62,7 +63,16 @@ export function compileTpl(templateText: string, data: any, scopeId: string): st
   if (!scopeId) return templateText; // dont process tpl without scopeId, most probably from form-builder preview
 
   // Map keys require `scopeId` to prevent different form contexts ('add', 'edit', 'view') from caching and sharing the wrong $this$ references.
-  let cachedFn = tplCache.get(templateText+scopeId); // need this
+  // The key has to be captured before `templateText` is rewritten below, otherwise every render
+  // misses the cache and recompiles a fresh Function.
+  const cacheKey = templateText;
+  let scopeCache = tplCache.get(scopeId);
+  if (!scopeCache) {
+    scopeCache = new Map<string, Function>();
+    tplCache.set(scopeId, scopeCache);
+  }
+
+  let cachedFn = scopeCache.get(cacheKey);
   // let code = tplCache[tplHash];
 
   if (!cachedFn) {
@@ -134,8 +144,9 @@ export function compileTpl(templateText: string, data: any, scopeId: string): st
     
     // Instantiate the function once and cache it
     cachedFn = new Function("data", "get", "formatNumber", "renderFaSvg", code);
-    
-    tplCache.set(templateText+scopeId, cachedFn);
+
+    if (scopeCache.size >= TPL_CACHE_LIMIT) scopeCache.clear();
+    scopeCache.set(cacheKey, cachedFn);
   }
 
   if (data) {

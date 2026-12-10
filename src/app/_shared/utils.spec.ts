@@ -50,6 +50,29 @@ describe('Markdown rendering', () => {
   });
 });
 
+describe('compileTpl caching', () => {
+  it('compiles a template only once per scope', () => {
+    const spy = spyOn(document, 'createElement').and.callThrough();
+    const template = '<div class="row"><span x-foreach="$ of $.items">{{$}}</span></div>';
+
+    compileTpl(template, { $: { items: [1], name: 'a' } }, 'cache-scope-a');
+    compileTpl(template, { $: { items: [2], name: 'b' } }, 'cache-scope-a');
+
+    const compilations = spy.calls.allArgs().filter(args => args[0] === 'x-template').length;
+    expect(compilations).toBe(1);
+  });
+
+  it('keeps the compiled template per scope so contexts do not leak', () => {
+    const template = '<span>$this$:{{$.label}}</span>';
+
+    const add = compileTpl(template, { $: { label: 'add entry' } }, 'add');
+    const edit = compileTpl(template, { $: { label: 'edit entry' } }, 'edit');
+
+    expect(add).toContain('add entry');
+    expect(edit).toContain('edit entry');
+  });
+});
+
 describe('getMermaidTheme', () => {
   let previousTheme: string | null;
   let darkModeElement: HTMLDivElement;

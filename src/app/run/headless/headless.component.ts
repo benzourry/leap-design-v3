@@ -140,9 +140,11 @@ export class HeadlessComponent implements OnInit, OnDestroy {
       autoReg: false
     }
     this.runService.regAppUser(this.app().id, payload)
-      .subscribe(res => {
+      .subscribe({ next: res => {
         this.applyUser(res.user);
-      });
+      }, error: err => {
+        this.toastService.show(err.error?.message || "Registration failed", { classname: 'bg-danger text-light' });
+      }});
   }
 
   /** Keeps `once` an explicit boolean so the one-off gate never depends on nullability. */

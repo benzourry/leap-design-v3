@@ -24,22 +24,18 @@ import { HttpClient } from '@angular/common/http';
 import { ToastService } from '../../_shared/service/toast-service';
 import { UtilityService } from '../../_shared/service/utility.service';
 import { compileTpl, deepMerge, splitAsList, loadScript, btoaUTF, hashObject, ServerDate, linkify, deepEqual, createProxy, forceModalCd } from '../../_shared/utils';
-import classicTheme from '@fullcalendar/angular/themes/classic';
-import dayGridPlugin from '@fullcalendar/angular/daygrid';
-import timeGridPlugin from '@fullcalendar/angular/timegrid';
 import { base, baseApi } from '../../_shared/constant.service';
 import { LogService } from '../../_shared/service/log.service';
 import { first, map, shareReplay, switchMap, tap } from 'rxjs/operators';
 import dayjs from 'dayjs';
-import * as echarts from 'echarts';
+import { echartsUsedIn, getEcharts, loadEcharts } from '../../_shared/echarts-loader';
 import { NgbUnixTimestampAdapter } from '../../_shared/service/date-adapter';
 import { NgbUnixTimestampTimeAdapter } from '../../_shared/service/time-adapter';
-import { Observable, Subscription, lastValueFrom, of } from 'rxjs';
+import { EMPTY, Observable, Subscription, expand, from, lastValueFrom, of, reduce } from 'rxjs';
 import { ScanComponent } from './scan/scan.component';
 import { PageTitleService } from '../../_shared/service/page-title-service';
 import { SafePipe } from '../../_shared/pipe/safe.pipe';
 import { NgSelectModule } from '@ng-select/ng-select';
-import { FullCalendarModule } from '@fullcalendar/angular';
 import { formatDate, NgClass } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { FormsModule } from '@angular/forms';
@@ -50,6 +46,7 @@ import { BucketComponent } from './bucket/bucket.component';
 import { MailboxComponent } from './mailbox/mailbox.component';
 import { CombinedComponent } from './combined/combined.component';
 import { NgLeafletComponent } from '../_component/ng-leaflet/ng-leaflet.component';
+import { ScreenCalendarComponent } from '../_component/screen-calendar/screen-calendar.component';
 import { PageTitleComponent } from '../_component/page-title.component';
 import { UserEntryFilterComponent } from '../_component/user-entry-filter/user-entry-filter.component';
 import { EntryService } from '../_service/entry.service';
@@ -67,7 +64,7 @@ import { PullToRefreshDirective } from '../_directive/pull-to-refresh.directive'
   providers: [{ provide: NgbDateAdapter, useClass: NgbUnixTimestampAdapter },
   { provide: NgbTimeAdapter, useClass: NgbUnixTimestampTimeAdapter }],
   imports: [PageTitleComponent, FormsModule, FaIconComponent, NgClass, UserEntryFilterComponent, ScanComponent,
-    ChatbotComponent, NgbPagination, NgbPaginationFirst, NgbPaginationPrevious, NgbPaginationNext, NgbPaginationLast, FullCalendarModule,
+    ChatbotComponent, NgbPagination, NgbPaginationFirst, NgbPaginationPrevious, NgbPaginationNext, NgbPaginationLast, ScreenCalendarComponent,
     forwardRef(() => FormComponent), forwardRef(() => ViewComponent), forwardRef(() => ScreenComponent), forwardRef(() => ListComponent),
     NgSelectModule, SafePipe, NgbDropdown, NgbDropdownToggle, PullToRefreshDirective,
     MorphHtmlDirective,
@@ -265,15 +262,38 @@ export class ScreenComponent implements OnInit, OnDestroy {
   }
 
   private activeCalReq?: Subscription;
+  private calEntryMap = new Map<string, any>();
+
+  /**
+   * Opt-in calendar settings stored in `screen.data.calendar`.
+   * Screens that do not define it keep the legacy calendar behaviour.
+   */
+  calConfig(): any {
+    return this.screen()?.data?.calendar ?? {};
+  }
+
   populateCalendarEvent() {
+    const data = this.screen()?.data ?? {};
+    const cfg = this.calConfig();
+    // Range cache belongs to this options instance, so a screen refresh never serves stale events.
+    const rangeCache = new Map<string, any[]>();
+
     this.calOptions = {
-      initialView: this.screen()?.data?.defaultView,
-      weekends: true,
-      headerToolbar: {
-        start: 'prev,next',
-        center: 'title',
-        end: 'today'
-      },
+      initialView: data.defaultView,
+      weekends: cfg.weekends ?? true,
+      weekNumbers: !!cfg.weekNumbers,
+      nowIndicator: !!cfg.nowIndicator,
+      headerToolbar: cfg.viewSwitch
+        ? {
+          start: 'prev,next today',
+          center: 'title',
+          end: 'dayGridMonth,timeGridWeek,timeGridDay,listWeek'
+        }
+        : {
+          start: 'prev,next',
+          center: 'title',
+          end: 'today'
+        },
       buttonText: {
         today: 'Today',
         month: 'Month',
@@ -282,27 +302,36 @@ export class ScreenComponent implements OnInit, OnDestroy {
         list: 'list'
       },
       height: 640,
-      plugins: [classicTheme, dayGridPlugin, timeGridPlugin],
+      dateClick: cfg.clickToAdd ? (arg: any) => this.calendarAddEntry(arg.date) : undefined,
       events: (info: any, success: any, failure: any) => {
         var ds = this.screen().dataset;
+        const rangeKey = info.start?.valueOf() + ':' + info.end?.valueOf();
+
+        if (rangeCache.has(rangeKey)) {
+          success(rangeCache.get(rangeKey));
+          return;
+        }
 
         let filtersAll: any = {};
 
         var calFilter: any = {};
-        if (this.screen().data.start) {
-          calFilter['$.' + this.screen().data.start + '~between'] = info.start.valueOf() + ',' + info.end.valueOf();
+        if (data.start) {
+          calFilter['$.' + data.start + '~between'] = info.start.valueOf() + ',' + info.end.valueOf();
         }
-        if (this.screen().data.end) {
-          calFilter['$.' + this.screen().data.end + '~between'] = info.start.valueOf() + ',' + info.end.valueOf();
+        if (data.end) {
+          calFilter['$.' + data.end + '~between'] = info.start.valueOf() + ',' + info.end.valueOf();
         }
 
         filtersAll = Object.assign(filtersAll, this.filtersData(), calFilter, this._param);
+
+        const size = cfg.pageSize ?? 999;
+        const maxEvents = cfg.maxEvents ?? 5000;
 
         let params: any = {
           email: this.user().email,
           searchText: this.searchText(),
           filters: JSON.stringify(filtersAll),
-          size: 999
+          size: size
         };
 
 
@@ -319,42 +348,109 @@ export class ScreenComponent implements OnInit, OnDestroy {
 
         params['@cond'] = "OR";
 
-        var ac = this.screen().actions[0];
+        const fetchPage = (page: number) => this.entryService.getListByDataset(ds.id, Object.assign({}, params, { page: page, size: size }));
 
         if (this.activeCalReq) this.activeCalReq.unsubscribe();
 
-        this.activeCalReq = this.entryService.getListByDataset(ds.id, params)
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe(res => {
-            this.entryList.set(res.content);
-            var events = this.entryList().filter(e => e.data[this.screen().data.start])
-              .map(e => {
-                var eventObj: any = {
-                  title: this.screen().data?.titleTpl ?
-                    this.compileTpl(this.screen()?.data?.titleTpl, { $: e.data, $prev$: e.prev, $_: e, $go: this.buildGo(e.id), $popup: this.buildPop(e.id), $param$: this._param, $this$: this._this, $user$: this.user(), $conf$: this.appConfig, $base$: base, $baseUrl$: this.baseUrl, $baseApi$: baseApi })
-                    : formatDate(e.data[this.screen().data.start], 'hmma', 'en-US') + " " + e.data[this.screen().data.title],
-                  start: e.data[this.screen().data.start],
-                  end: e.data[this.screen().data.end] ? e.data[this.screen().data.end] : e.data[this.screen().data.start],
-                  id: e.id,
-                  backgroundColor: this.randomHsl()
-                };
-                if (!this.screen().data?.titleTpl) {
-                  eventObj.display = 'block'
-                }
-                return eventObj;
-              });
-
-            success(events);
-
-            this.initScreen(this.screen().data.f);
-
-            this.loading.set(false);
+        this.activeCalReq = fetchPage(0)
+          .pipe(
+            expand((res: any) => {
+              const page = res?.page?.number ?? 0;
+              const totalPages = res?.page?.totalPages ?? 1;
+              return page + 1 < totalPages && (page + 1) * size < maxEvents ? fetchPage(page + 1) : EMPTY;
+            }),
+            reduce((acc: any[], res: any) => acc.concat(res?.content ?? []), [] as any[]),
+            takeUntilDestroyed(this.destroyRef)
+          )
+          .subscribe({
+            next: (content: any[]) => {
+              this.entryList.set(content);
+              const events = this.buildCalendarEvents(content, cfg);
+              rangeCache.set(rangeKey, events);
+              success(events);
+              this.initScreen(this.screen().data.f);
+              this.loading.set(false);
+            },
+            error: (err: any) => {
+              this.loading.set(false);
+              if (failure) failure(err);
+            }
           })
       },
       eventClick: this.eventClick.bind(this)
     }
 
     this.loading.set(false);
+  }
+
+  private buildCalendarEvents(content: any[], cfg: any): any[] {
+    const data = this.screen()?.data ?? {};
+    this.calEntryMap.clear();
+
+    return content
+      .filter(e => e.data?.[data.start])
+      .map(e => {
+        this.calEntryMap.set('' + e.id, e);
+
+        const allDay = cfg.allDay === true || (!!cfg.allDayField && !!e.data?.[cfg.allDayField]);
+
+        var eventObj: any = {
+          title: data?.titleTpl ?
+            this.compileTpl(data.titleTpl, { $: e.data, $prev$: e.prev, $_: e, $go: this.buildGo(e.id), $popup: this.buildPop(e.id), $param$: this._param, $this$: this._this, $user$: this.user(), $conf$: this.appConfig, $base$: base, $baseUrl$: this.baseUrl, $baseApi$: baseApi })
+            : formatDate(e.data[data.start], 'hmma', 'en-US') + " " + e.data[data.title],
+          start: e.data[data.start],
+          end: this.calendarEventEnd(e, allDay),
+          id: e.id,
+          backgroundColor: this.calendarEventColor(e, cfg)
+        };
+
+        if (allDay) {
+          eventObj.allDay = true;
+        }
+        if (!data?.titleTpl) {
+          eventObj.display = 'block'
+        }
+        return eventObj;
+      });
+  }
+
+  private calendarEventEnd(e: any, allDay: boolean) {
+    const data = this.screen()?.data ?? {};
+    if (!data.end) return e.data[data.start];
+
+    // FullCalendar treats an all-day end as exclusive, so shift it by one day.
+    return allDay && e.data[data.end] ?
+      dayjs(e.data[data.end]).add(1, 'day').valueOf() :
+      (e.data[data.end] ? e.data[data.end] : e.data[data.start]);
+  }
+
+  private calendarEventColor(e: any, cfg: any) {
+    if (cfg.randomColor) return this.randomHsl();
+
+    let hash = 0;
+    const key = String(cfg.colorField ? (e.data?.[cfg.colorField] ?? '') : (e.id ?? ''));
+    for (let i = 0; i < key.length; i++) {
+      hash = (hash * 31 + key.charCodeAt(i)) | 0;
+    }
+    return `hsla(${Math.abs(hash) % 360}, 60%, 40%, 1)`;
+  }
+
+  private calendarAddEntry(date: Date) {
+    const form = this.form();
+    const data = this.screen()?.data ?? {};
+
+    if (!this.dataset()?.x?.canAdd) {
+      this.toastService.show(this.lang() == 'ms' ? "Tambah entri tidak dibenarkan" : "Adding entries is not allowed", { classname: 'bg-warning text-dark' });
+      return;
+    }
+    if (!form?.data?.id) return;
+
+    const params: any = Object.assign({}, this._param);
+    if (data.start) {
+      params['$.' + data.start] = date.valueOf();
+    }
+
+    this.runAction('/form/' + form.data.id + '/' + (form.prev ? 'prev' : 'add'), this.dataset()?.x?.inpopAdd, this.inPopTpl(), this.prevId, form.data.id, 'form', form.prev ? 'prev' : 'add', params);
   }
 
   options: any = {}
@@ -371,6 +467,10 @@ export class ScreenComponent implements OnInit, OnDestroy {
     // 🚀 STATIC CACHE LOGIC
     if (!ScreenComponent.screenCache.has(screenId)) {
       const request$ = this.runService.getRunScreen(screenId).pipe(
+        // ECharts (~2.5MB) is only downloaded for screens whose config references it.
+        switchMap((res: any) => echartsUsedIn(res)
+          ? from(loadEcharts()).pipe(map(() => res))
+          : of(res)),
         shareReplay(1)
       );
       ScreenComponent.screenCache.set(screenId, request$);
@@ -500,20 +600,27 @@ export class ScreenComponent implements OnInit, OnDestroy {
 
   // --- DRY Caching and Context Engine ---
 
-  private compiledEvalCache = new Map<string, Function>();
-  private compiledQrEvalCache = new Map<string, Function>();
-  private preCache = new Map<string, Function>();
+  private compiledEvalCache = new Map<string, Map<string, Function>>();
+  private compiledQrEvalCache = new Map<string, Map<string, Function>>();
+  private preCache = new Map<string, Map<string, Function>>();
 
-  private executeEval(code: string, bindings: Record<string, any>, cache: Map<string, Function>) {
+  private executeEval(code: string, bindings: Record<string, any>, cache: Map<string, Map<string, Function>>) {
     if (!code) return undefined;
     
     const argNames = Object.keys(bindings);
-    const cacheKey = `${argNames.join(',')}_${code}`;
-    
-    let fn = cache.get(cacheKey);
+    // Two level lookup: the binding signature is a short, stable key, so the
+    // potentially long `code` string is only hashed against its own signature.
+    const signature = argNames.join(',')
+    let signatureCache = cache.get(signature);
+    if (!signatureCache) {
+      signatureCache = new Map<string, Function>();
+      cache.set(signature, signatureCache);
+    }
+
+    let fn = signatureCache.get(code);
     if (!fn) {
       fn = new Function(...argNames, `return ${code}`);
-      cache.set(cacheKey, fn);
+      signatureCache.set(code, fn);
     }
     
     // SAFE EVAL FIX: Guarantees arguments map correctly to object keys
@@ -559,7 +666,8 @@ export class ScreenComponent implements OnInit, OnDestroy {
       $toast$: this.$toast$,
       $update$: this.updateField,
       $updateLookup$: this.updateLookup,
-      echarts,
+      // Resolved lazily: the module is fetched only for screens that use echarts.
+      get echarts() { return getEcharts(); },
       $live$: this.runService?.$live$(this.liveSubscription, this.$digest$),
       $merge$: deepMerge,
       $web$: this.runService.web,
@@ -1178,56 +1286,84 @@ export class ScreenComponent implements OnInit, OnDestroy {
 
   calOptions: any;
 
+  calEventHtml = signal<string>('');
+  calEventId = signal<any>(null);
+  readonly calEventTpl = viewChild<TemplateRef<any>>('calEventTpl');
+
   eventClick(info: any) {
     var event = info.event;
     if (event?.id) {
-      var actions = this.screen()?.actions;
-      if (actions?.length > 0) {
-        this.actionLinks.set([]);
-        let actionLinks: any[] = [];
-        
-        actions.forEach((action: any) => {
-          let url = this.goObj()[action.id]?.replace("#", "");
-          let param = action.params ? JSON.parse(action.params.replace("$code$", event?.id)) : {};
-          param.entryId = event?.id;
-          
-          actionLinks.push({ 
-            action: action,
-            inpop: action.x?.inpop,
-            url: url, 
-            param: param, 
-            label: action.label 
-          });
-        })
-        this.actionLinks.set(actionLinks);
+      if (this.screen()?.data?.popupTpl) {
+        this.openCalendarEvent(event.id);
+        return;
+      }
+      this.runCalendarEventActions(event.id);
+    }
+  }
 
-        if (actionLinks.length == 0) {
-          this.router.navigate([`${this.preurl}`, 'form', this.screen()?.dataset?.form?.id, 'view'], { queryParams: { entryId: event?.id } })
-        } else if (actionLinks.length == 1) {
-          // If only 1 action, decide whether to open a popup or navigate based on inpop
-          let link = actionLinks[0];
-          
-          if (link.inpop && this.popObj()[link.action.id]) {
-            // 1. Open via Popup using popObj()
-            this.popObj()[link.action.id](link.param);
-          } else if (this.goObj()[link.action.id]) {
-            // 2. Navigate via goObj() directly (bypassing router.navigate)
-            let queryParams = new URLSearchParams(link.param).toString();
-            let goUrl = this.goObj()[link.action.id];
-            
-            // Append parameters securely handling whether a '?' already exists
-            window.location.href = goUrl + (goUrl.includes('?') ? '&' : '?') + queryParams;
-          } else {
-            // Fallback just in case goObj() fails to generate
-            this.router.navigate([link.url], { queryParams: link.param });
-          }
+  private openCalendarEvent(entryId: any) {
+    const entry = this.calEntryMap.get('' + entryId);
+    if (!entry) {
+      this.runCalendarEventActions(entryId);
+      return;
+    }
+
+    this.calEventId.set(entryId);
+    this.calEventHtml.set(this.compileTpl(this.screen()?.data?.popupTpl, { $: entry.data, $prev$: entry.prev, $_: entry, $go: this.buildGo(entry.id), $popup: this.buildPop(entry.id), $param$: this._param, $this$: this._this, $user$: this.user(), $conf$: this.appConfig, $base$: base, $baseUrl$: this.baseUrl, $baseApi$: baseApi }));
+
+    history.pushState(null, null, window.location.href);
+    const modalRef = this.modalService.open(this.calEventTpl(), { size: 'lg' });
+    forceModalCd(modalRef, this.cdr);
+    this.cdr.detectChanges();
+  }
+
+  runCalendarEventActions(entryId: any) {
+    var actions = this.screen()?.actions;
+    if (actions?.length > 0) {
+      this.actionLinks.set([]);
+      let actionLinks: any[] = [];
+
+      actions.forEach((action: any) => {
+        let url = this.goObj()[action.id]?.replace("#", "");
+        let param = action.params ? JSON.parse(action.params.replace("$code$", entryId)) : {};
+        param.entryId = entryId;
+
+        actionLinks.push({
+          action: action,
+          inpop: action.x?.inpop,
+          url: url,
+          param: param,
+          label: action.label
+        });
+      })
+      this.actionLinks.set(actionLinks);
+
+      if (actionLinks.length == 0) {
+        this.router.navigate([`${this.preurl}`, 'form', this.screen()?.dataset?.form?.id, 'view'], { queryParams: { entryId: entryId } })
+      } else if (actionLinks.length == 1) {
+        // If only 1 action, decide whether to open a popup or navigate based on inpop
+        let link = actionLinks[0];
+
+        if (link.inpop && this.popObj()[link.action.id]) {
+          // 1. Open via Popup using popObj()
+          this.popObj()[link.action.id](link.param);
+        } else if (this.goObj()[link.action.id]) {
+          // 2. Navigate via goObj() directly (bypassing router.navigate)
+          let queryParams = new URLSearchParams(link.param).toString();
+          let goUrl = this.goObj()[link.action.id];
+
+          // Append parameters securely handling whether a '?' already exists
+          window.location.href = goUrl + (goUrl.includes('?') ? '&' : '?') + queryParams;
         } else {
-          // if more than 1, show options
-          this.showActionOptions()
+          // Fallback just in case goObj() fails to generate
+          this.router.navigate([link.url], { queryParams: link.param });
         }
       } else {
-        this.toastService.show("No action specified for calendar", { classname: 'bg-warning text-dark' });
+        // if more than 1, show options
+        this.showActionOptions()
       }
+    } else {
+      this.toastService.show("No action specified for calendar", { classname: 'bg-warning text-dark' });
     }
   }
 

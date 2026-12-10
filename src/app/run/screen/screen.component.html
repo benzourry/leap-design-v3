@@ -335,11 +335,7 @@
             @if (screen()?.type=='calendar' && calOptions) {
               <div [class.p-2]="!asComp()" style="position: relative;">
                 @defer (prefetch on idle) {
-                  <full-calendar [options]="calOptions" [deepChangeDetection]="true" #fullCalendar>
-                    <ng-template #eventContent let-arg>
-                      <div class="px-1" [innerHtml]="arg.event.title"></div>
-                    </ng-template>
-                  </full-calendar>
+                  <app-screen-calendar [config]="calOptions" />
                 } @loading {
                   <div class="text-center m-5">
                     <div class="spinner-grow text-primary" role="status"><span class="visually-hidden">Loading...</span></div>
@@ -389,6 +385,23 @@
     </div>
   </div>
 }
+
+<ng-template #calEventTpl let-c="close" let-d="dismiss">
+  <div class="modal-header">
+    <h5 class="modal-title">{{lang()=='ms'?'Butiran':'Details'}}</h5>
+    <button type="button" class="btn-close" aria-label="Close" (click)="d()"></button>
+  </div>
+  <div class="modal-body">
+    <div [innerHtml]="calEventHtml() | safe:'html'"></div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn btn-secondary rounded-pill" (click)="d()">{{lang()=='ms'?'Tutup':'Close'}}</button>
+    <button type="button" class="btn btn-primary rounded-pill" (click)="c(); runCalendarEventActions(calEventId())">
+      <fa-icon [icon]="['fas','external-link-alt']" [fixedWidth]="true"></fa-icon>
+      {{lang()=='ms'?'Buka':'Open'}}
+    </button>
+  </div>
+</ng-template>
 
 <ng-template #showOptTpl let-c="close" let-d="dismiss">
   <div class="modal-body d-flex">

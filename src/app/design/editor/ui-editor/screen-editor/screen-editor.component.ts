@@ -37,7 +37,7 @@ import { AssistantSidePanelService } from '../../assistant/assistant-side-panel.
 import { ASSISTANT_PALETTE_DRAG_DELAY, flattenAssistantPalette, groupAssistantPalette } from '../../assistant/assistant-palette';
 import { EditorIdChipComponent } from '../editor-id-chip.component';
 
-type SnippetTarget = 'content' | 'pre' | 'post' | 'calendar' | 'map';
+type SnippetTarget = 'content' | 'pre' | 'post' | 'calendar' | 'calendarpopup' | 'map';
 type SnippetKind = 'variable' | 'section' | 'action';
 
 interface ScreenPaletteSnippet {
@@ -123,6 +123,23 @@ export class ScreenEditorComponent implements OnInit {
 
   curScreen: any;
   screenLoading: boolean;
+
+  /** Lazily initialised calendar options so older screens without a `data.calendar` block can be edited. */
+  get cal(): any {
+    if (!this.curScreen) return {};
+    if (!this.curScreen.data) this.curScreen.data = {};
+    if (!this.curScreen.data.calendar) this.curScreen.data.calendar = {};
+    return this.curScreen.data.calendar;
+  }
+
+  /** Weekends are shown unless the calendar options hide them. */
+  get showWeekends(): boolean {
+    return this.cal.weekends !== false;
+  }
+
+  set showWeekends(value: boolean) {
+    this.cal.weekends = value;
+  }
 
   screenList: any[];
   datasetList: any[];
@@ -267,12 +284,14 @@ export class ScreenEditorComponent implements OnInit {
   codeeditor = viewChild<NgCmComponent>('codeeditor')
   codeeditorpopupcontent = viewChild<NgCmComponent>('codeeditorpopupcontent')
   codeeditorcalendartitle = viewChild<NgCmComponent>('codeeditorcalendartitle')
+  codeeditorcalendarpopup = viewChild<NgCmComponent>('codeeditorcalendarpopup')
   codeeditorpre = viewChild<NgCmComponent>('codeeditorpre')
   codeeditorpost = viewChild<NgCmComponent>('codeeditorpost')
 
   activeEditorTab = 'content';
   snippetFilter = '';
   private focusedSnippetTarget: SnippetTarget | null = null;
+  private calendarSnippetTarget: 'calendar' | 'calendarpopup' = 'calendar';
   private visualSelection: { target: SnippetTarget; range: Range } | null = null;
   private draggedSnippet: ScreenPaletteSnippet | null = null;
 
@@ -287,7 +306,7 @@ export class ScreenEditorComponent implements OnInit {
       case 'static':
         return 'content';
       case 'calendar':
-        return 'calendar';
+        return this.calendarSnippetTarget;
       case 'map':
         return 'map';
       default:
@@ -302,7 +321,7 @@ export class ScreenEditorComponent implements OnInit {
     const type = this.curScreen.type;
     const hasVariables = (type === 'page' && ['content', 'pre', 'post'].includes(target))
       || (type === 'list' && target === 'content')
-      || (type === 'calendar' && target === 'calendar')
+      || (type === 'calendar' && (target === 'calendar' || target === 'calendarpopup'))
       || (type === 'map' && target === 'map');
 
     if (hasVariables) {
@@ -342,6 +361,9 @@ export class ScreenEditorComponent implements OnInit {
 
   onSnippetEditorFocus(event: FocusEvent): void {
     const target = this.targetFromElement(event.target);
+    if (target === 'calendar' || target === 'calendarpopup') {
+      this.calendarSnippetTarget = target;
+    }
     if (target && target === this.snippetTarget) this.focusedSnippetTarget = target;
   }
 
@@ -378,7 +400,7 @@ export class ScreenEditorComponent implements OnInit {
   private targetFromElement(element: EventTarget | null): SnippetTarget | null {
     if (!(element instanceof Element) || !this.screenScroll()?.nativeElement.contains(element)) return null;
     const target = element.closest<HTMLElement>('[data-snippet-target]')?.dataset['snippetTarget'];
-    return target === 'content' || target === 'pre' || target === 'post' || target === 'calendar' || target === 'map'
+    return target === 'content' || target === 'pre' || target === 'post' || target === 'calendar' || target === 'calendarpopup' || target === 'map'
       ? target : null;
   }
 
@@ -416,7 +438,8 @@ export class ScreenEditorComponent implements OnInit {
     const cm = target === 'content' ? this.codeeditor()
       : target === 'pre' ? this.codeeditorpre()
       : target === 'post' ? this.codeeditorpost()
-      : target === 'calendar' ? this.codeeditorcalendartitle() : this.codeeditorpopupcontent();
+      : target === 'calendar' ? this.codeeditorcalendartitle()
+      : target === 'calendarpopup' ? this.codeeditorcalendarpopup() : this.codeeditorpopupcontent();
     if (cm) {
       if (point) {
         const position = cm.editor.posAtCoords(point);
@@ -859,6 +882,10 @@ export class ScreenEditorComponent implements OnInit {
         if (!res.data.content) {
           res.data.content = "";
         }
+        if (res.type == 'calendar' && !res.data.calendar) {
+          res.data.calendar = {};
+        }
+        this.calendarSnippetTarget = 'calendar';
         if (['list','calendar','map'].indexOf(res.type)>-1) {
           if (res.dataset?.id) this.loadDataset(res.dataset.id, this.dataset);
         } else if (res.type == 'bucket') {

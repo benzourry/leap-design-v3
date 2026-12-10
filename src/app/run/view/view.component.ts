@@ -27,9 +27,9 @@ import { LogService } from '../../_shared/service/log.service';
 import { catchError, first, map, share, switchMap, tap } from 'rxjs/operators';
 import { ServerDate, btoaUTF, compileTpl, createProxy, deepEqual, deepMerge, getFileExt, hashObject, loadScript, resizeImage } from '../../_shared/utils';
 import dayjs from 'dayjs';
-import * as echarts from 'echarts';
+import { echartsUsedIn, getEcharts, loadEcharts } from '../../_shared/echarts-loader';
 import { KeyValue, NgClass, DatePipe, KeyValuePipe, JsonPipe } from '@angular/common';
-import { lastValueFrom, Observable, of, Subscription } from 'rxjs';
+import { from, lastValueFrom, Observable, of, Subscription } from 'rxjs';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { InitDirective } from '../_directive/init.directive';
 import { FormsModule, NgModel } from '@angular/forms';
@@ -503,7 +503,8 @@ export class ViewComponent implements OnInit, OnDestroy {
       $update$: this.updateField,
       $updateLookup$: this.updateLookup,
 
-      echarts,
+      // Resolved lazily: the module is fetched only for forms that use echarts.
+      get echarts() { return getEcharts(); },
 
       $live$: this.runService?.$live$(this.liveSubscription, this.$digest$),
       $merge$: deepMerge,
@@ -615,6 +616,12 @@ export class ViewComponent implements OnInit, OnDestroy {
     });
 
     this.runService.getRunForm(formId)
+      .pipe(
+        // ECharts (~2.5MB) is only downloaded for forms whose config references it.
+        switchMap((res: any) => echartsUsedIn(res)
+          ? from(loadEcharts()).pipe(map(() => res))
+          : of(res))
+      )
       .subscribe(res => {
         if (formId == res.id) { // check if the returned form is current formId, to solve twice firing
           this.form.set(res);

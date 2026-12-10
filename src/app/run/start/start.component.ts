@@ -457,14 +457,16 @@ export class StartComponent implements OnInit, OnDestroy {
     
     this.runService.regAppUser(this.app().id, payload)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(res => {
+      .subscribe({ next: res => {
         this.applyUser(res.user);
-        
+
         if (!this.frameless()) {
           this.getNavis(this.app().id, this.user().email);
           this.getNaviData(this.app().id, this.user().email);
         }
-      });
+      }, error: err => {
+        this.toastService.show(err.error?.message || "Registration failed", { classname: 'bg-danger text-light' });
+      }});
   }
 
   /** Keeps `once` an explicit boolean so the one-off gate never depends on nullability. */

@@ -438,6 +438,17 @@
                     <input type="text" class="form-control" [(ngModel)]="_data.email" name="email">
                   </div>
                 }
+                @if (_data?.id) {
+                  <div class="form-group mb-3">
+                    <label class="reka-label">Allowed user email (comma separated)</label>
+                    <input type="text" class="form-control" [(ngModel)]="_data.x.allowedUserEmail"
+                      name="allowedUserEmail" placeholder="*&#64;domain.com, someone&#64;example.com">
+                    <small class="text-muted">
+                      Restricts sign in (all providers) to matching emails. Leave empty to allow all.
+                      Creators are not exempt. Existing sessions stay valid until their token expires.
+                    </small>
+                  </div>
+                }
                 @if (_data.id) {
                   <div class="form-group mb-3">
                     <label class="reka-label">Default start page</label>

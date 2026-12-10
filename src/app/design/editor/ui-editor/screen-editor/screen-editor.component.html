@@ -434,6 +434,103 @@
                                   </div>
                                 </div>
                               </div>
+
+                              <div class="form-group mb-3">
+                                <label class="form-label">Event Popup Content</label>
+                                <app-cm name="codeeditorcalendarpopup" lang="html" #codeeditorcalendarpopup
+                                  data-snippet-target="calendarpopup" label="Calendar Event Popup Template"
+                                  (keydown)="onKeyDown($event)"
+                                  [extraAutoComplete]="extraAutoCompleteHtml"
+                                  [(ngModel)]="curScreen.data.popupTpl" [linenumber]="true">
+                                </app-cm>
+                                <div class="form-text">
+                                  Shown when an event is clicked. Leave blank to keep running the screen action directly.
+                                </div>
+                              </div>
+
+                              <h5 class="mt-4">Calendar options</h5>
+                              <div class="row">
+                                <div class="col-sm-6">
+                                  <div class="form-check form-switch mt-1">
+                                    <input type="checkbox" class="form-check-input" [disabled]="isTimeWarping"
+                                      [(ngModel)]="cal.viewSwitch" name="calViewSwitch" id="calViewSwitch">
+                                    <label class="form-check-label" for="calViewSwitch">Month / Week / Day / Agenda switcher</label>
+                                  </div>
+                                  <div class="form-check form-switch mt-1">
+                                    <input type="checkbox" class="form-check-input" [disabled]="isTimeWarping"
+                                      [(ngModel)]="showWeekends" name="calWeekends" id="calWeekends">
+                                    <label class="form-check-label" for="calWeekends">Show weekends</label>
+                                  </div>
+                                  <div class="form-check form-switch mt-1">
+                                    <input type="checkbox" class="form-check-input" [disabled]="isTimeWarping"
+                                      [(ngModel)]="cal.weekNumbers" name="calWeekNumbers" id="calWeekNumbers">
+                                    <label class="form-check-label" for="calWeekNumbers">Show week numbers</label>
+                                  </div>
+                                  <div class="form-check form-switch mt-1">
+                                    <input type="checkbox" class="form-check-input" [disabled]="isTimeWarping"
+                                      [(ngModel)]="cal.nowIndicator" name="calNowIndicator" id="calNowIndicator">
+                                    <label class="form-check-label" for="calNowIndicator">Show current time indicator</label>
+                                  </div>
+                                  <div class="form-check form-switch mt-1">
+                                    <input type="checkbox" class="form-check-input" [disabled]="isTimeWarping"
+                                      [(ngModel)]="cal.clickToAdd" name="calClickToAdd" id="calClickToAdd">
+                                    <label class="form-check-label" for="calClickToAdd">Add entry when a date is clicked</label>
+                                  </div>
+                                  <div class="form-check form-switch mt-1">
+                                    <input type="checkbox" class="form-check-input" [disabled]="isTimeWarping"
+                                      [(ngModel)]="cal.allDay" name="calAllDay" id="calAllDay">
+                                    <label class="form-check-label" for="calAllDay">All-day events</label>
+                                  </div>
+                                  <div class="form-check form-switch mt-1">
+                                    <input type="checkbox" class="form-check-input" [disabled]="isTimeWarping"
+                                      [(ngModel)]="cal.randomColor" name="calRandomColor" id="calRandomColor">
+                                    <label class="form-check-label" for="calRandomColor">Random event colours (off = stable per entry)</label>
+                                  </div>
+                                </div>
+                                <div class="col-sm-6">
+                                  <div class="form-group mb-3">
+                                    <label class="form-label">Colour by field</label>
+                                    <select class="form-select" name="calColorField" [disabled]="isTimeWarping"
+                                      [(ngModel)]="cal.colorField">
+                                      <option [ngValue]="undefined">* Colour per entry</option>
+                                      @for (k of curScreen.dataset?.form?.items|keyvalue; track $index) {
+                                        <option [ngValue]="k.key">{{k.value.label}}</option>
+                                      }
+                                    </select>
+                                  </div>
+                                  <div class="form-group mb-3">
+                                    <label class="form-label">All-day field</label>
+                                    <select class="form-select" name="calAllDayField" [disabled]="isTimeWarping"
+                                      [(ngModel)]="cal.allDayField">
+                                      <option [ngValue]="undefined">* Not specified</option>
+                                      @for (k of curScreen.dataset?.form?.items|keyvalue; track $index) {
+                                        <option [ngValue]="k.key">{{k.value.label}}</option>
+                                      }
+                                    </select>
+                                  </div>
+                                  <div class="row">
+                                    <div class="col-6">
+                                      <div class="form-group mb-3">
+                                        <label class="form-label">Events per page</label>
+                                        <input type="number" class="form-control" name="calPageSize" min="1"
+                                          [disabled]="isTimeWarping" placeholder="999"
+                                          [(ngModel)]="cal.pageSize">
+                                      </div>
+                                    </div>
+                                    <div class="col-6">
+                                      <div class="form-group mb-3">
+                                        <label class="form-label">Max events</label>
+                                        <input type="number" class="form-control" name="calMaxEvents" min="1"
+                                          [disabled]="isTimeWarping" placeholder="5000"
+                                          [(ngModel)]="cal.maxEvents">
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div class="form-text">
+                                    The clicked date is passed to the form as <code>$param$['$.&lt;start field&gt;']</code>.
+                                  </div>
+                                </div>
+                              </div>
                             </div>
                           }
                           @if (['map'].indexOf(curScreen.type)>-1) {
@@ -1210,7 +1307,7 @@
 
         @if (snippetTarget) {
           <div class="small text-body-secondary mb-2">
-            Insert into {{snippetTarget === 'calendar' ? 'Calendar Title' : snippetTarget === 'map' ? 'Map Popup' : activeEditorTab}}.
+            Insert into {{snippetTarget === 'calendar' ? 'Calendar Title' : snippetTarget === 'calendarpopup' ? 'Calendar Popup' : snippetTarget === 'map' ? 'Map Popup' : activeEditorTab}}.
             Click a snippet or drag it into the editor.
           </div>
           <div class="input-group input-group-sm mb-3">
