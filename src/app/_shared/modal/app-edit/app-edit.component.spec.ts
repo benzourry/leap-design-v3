@@ -279,6 +279,54 @@ describe('AppEditComponent', () => {
     expect(tileNames[2]).toBe('Google Account');
   });
 
+  it('previews the App Welcome Text with the runtime login layout', () => {
+    const component = fixture.componentInstance;
+    component.addBuiltinProvider('google');
+    component.addBuiltinProvider('local');
+    component._data.x.welcomeText = '<style>app-login{background:url(bg.png)}</style><div>Welcome to Test</div>';
+    fixture.detectChanges();
+
+    host.querySelector<HTMLInputElement>('#welcomeModePreview')!.click();
+    fixture.detectChanges();
+
+    const frame = host.querySelector<HTMLIFrameElement>('app-welcome-text-preview iframe')!;
+    expect(frame).not.toBeNull();
+    expect(frame.srcdoc).toContain('Welcome to Test');
+    expect(frame.srcdoc).toContain('app-login{background:url(bg.png)}');
+    expect(frame.srcdoc).toContain('id="btn-login-google"');
+    expect(frame.srcdoc).toContain('id="input-signup-email"');
+    expect(host.querySelector('app-cm[name="welcomeText"]')).toBeNull();
+
+    host.querySelector<HTMLInputElement>('#welcomeModeEditor')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('app-cm[name="welcomeText"]')).not.toBeNull();
+  });
+
+  it('previews the Custom Menu Style CSS on the runtime navigation panel', () => {
+    const component = fixture.componentInstance;
+    component._data.title = 'Test App';
+    component._data.theme = '#123456';
+    component._data.x.menuCss = 'background: url(bg.png) no-repeat;\nbackground-size: cover;';
+    fixture.detectChanges();
+
+    host.querySelector<HTMLInputElement>('#menuModePreview')!.click();
+    fixture.detectChanges();
+
+    const frame = host.querySelector<HTMLIFrameElement>('app-menu-style-preview iframe')!;
+    expect(frame).not.toBeNull();
+    expect(frame.srcdoc).toContain('background: url(bg.png) no-repeat;');
+    expect(frame.srcdoc).toContain('background-color: #123456;');
+    expect(frame.srcdoc).toContain('class="app-nav"');
+    expect(frame.srcdoc).toContain('Test App');
+    expect(frame.srcdoc).toContain('svg-inline--fa');
+    expect(frame.style.zoom).toBe('0.75');
+    expect(host.querySelector('app-cm[name="menuCss"]')).toBeNull();
+
+    host.querySelector<HTMLInputElement>('#menuModeEditor')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('app-cm[name="menuCss"]')).not.toBeNull();
+  });
+
   it('stores sign-in providers only in enabledSignin', () => {
     fixture.componentRef.setInput('data', {
       id: 1, title: 'Test', appPath: 'test', useGoogle: true, useEmail: true, useUnimas: true, x: {}

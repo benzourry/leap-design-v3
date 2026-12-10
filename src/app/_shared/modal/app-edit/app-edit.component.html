@@ -474,22 +474,62 @@
                   </div>
                 </div>
                 <div class="form-group mb-3">
-                  <label class="reka-label">Custom Menu Style CSS</label>
-                  <div class="mx-n3">
-                    <app-cm name="menuCss" lang="html" label="Custom Menu Style CSS"
-                      placeholder="Add your css properties here"
-                      [(ngModel)]="_data.x.menuCss" [linenumber]="true">
-                    </app-cm>
+                  <div class="d-flex align-items-center justify-content-between gap-2">
+                    <label class="reka-label mb-0">Custom Menu Style CSS</label>
+                    <div class="group-seg" role="group" aria-label="Custom menu style view">
+                      <input type="radio" class="btn-check" name="menuMode" id="menuModeEditor"
+                        [ngModel]="menuMode()" (ngModelChange)="menuMode.set($event)" value="editor">
+                      <label for="menuModeEditor">Editor</label>
+                      <input type="radio" class="btn-check" name="menuMode" id="menuModePreview"
+                        [ngModel]="menuMode()" (ngModelChange)="menuMode.set($event)" value="preview">
+                      <label for="menuModePreview">Preview</label>
+                    </div>
                   </div>
+                  @if (menuMode() === 'preview') {
+                    <app-menu-style-preview class="d-block mt-2"
+                      [menuCss]="_data.x.menuCss ?? ''"
+                      [theme]="_data.theme"
+                      [title]="_data.title ?? ''"
+                      [description]="_data.description ?? ''"
+                      [layout]="_data.layout ?? 'sidemenu'">
+                    </app-menu-style-preview>
+                  } @else {
+                    <div class="mx-n3 mt-2">
+                      <app-cm name="menuCss" lang="html" label="Custom Menu Style CSS"
+                        placeholder="Add your css properties here"
+                        [(ngModel)]="_data.x.menuCss" [linenumber]="true">
+                      </app-cm>
+                    </div>
+                  }
                 </div>
                 <div class="form-group mb-3">
-                  <label class="reka-label">App Welcome Text</label>
-                  <div class="mx-n3">
-                    <app-cm name="welcomeText" lang="html" label="App Welcome Text"
-                      placeholder="Support HTML tag"
-                      [(ngModel)]="_data.x.welcomeText" [linenumber]="true">
-                    </app-cm>
+                  <div class="d-flex align-items-center justify-content-between gap-2">
+                    <label class="reka-label mb-0">App Welcome Text</label>
+                    <div class="group-seg" role="group" aria-label="App welcome text view">
+                      <input type="radio" class="btn-check" name="welcomeMode" id="welcomeModeEditor"
+                        [ngModel]="welcomeMode()" (ngModelChange)="welcomeMode.set($event)" value="editor">
+                      <label for="welcomeModeEditor">Editor</label>
+                      <input type="radio" class="btn-check" name="welcomeMode" id="welcomeModePreview"
+                        [ngModel]="welcomeMode()" (ngModelChange)="welcomeMode.set($event)" value="preview">
+                      <label for="welcomeModePreview">Preview</label>
+                    </div>
                   </div>
+                  @if (welcomeMode() === 'preview') {
+                    <app-welcome-text-preview class="d-block mt-2"
+                      [welcomeText]="_data.x.welcomeText ?? ''"
+                      [logo]="_data.logo"
+                      [providers]="welcomePreviewProviders"
+                      [emailEnabled]="emailSigninEnabled"
+                      [privacyPolicy]="_data.x.privPol ?? ''">
+                    </app-welcome-text-preview>
+                  } @else {
+                    <div class="mx-n3 mt-2">
+                      <app-cm name="welcomeText" lang="html" label="App Welcome Text"
+                        placeholder="Support HTML tag"
+                        [(ngModel)]="_data.x.welcomeText" [linenumber]="true">
+                      </app-cm>
+                    </div>
+                  }
                 </div>
 
                 <div class="form-group mb-3">

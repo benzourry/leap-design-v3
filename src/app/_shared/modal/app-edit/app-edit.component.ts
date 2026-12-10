@@ -19,6 +19,8 @@ import { newPrivacyId, newPrivacySettings, PrivacySettings } from '../../privacy
 import { normalizeSigninProviders, parseSigninIcon, setSigninLabel, SigninProvider, SIGNIN_PROVIDERS, signinLabel } from '../../signin';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 import type { IconProp } from '@fortawesome/fontawesome-svg-core';
+import { PreviewSignin, WelcomeTextPreviewComponent } from './welcome-text-preview/welcome-text-preview.component';
+import { MenuStylePreviewComponent } from './menu-style-preview/menu-style-preview.component';
 
 export interface SigninTile extends SigninProvider {
   custom?: boolean;
@@ -33,7 +35,7 @@ export interface SigninTile extends SigninProvider {
   styleUrls: ['./app-edit.component.scss'],
   imports: [FormsModule, NgbNav, NgbNavItem, NgbNavItemRole, NgbNavLink, NgbNavLinkBase, 
     NgbNavContent, NgOptimizedImage, FaIconComponent, UniqueAppPathDirective, NgCmComponent, NgbNavOutlet,
-    EditCustomProviderComponent, DragDropModule],
+    EditCustomProviderComponent, DragDropModule, WelcomeTextPreviewComponent, MenuStylePreviewComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AppEditComponent implements OnInit {
@@ -48,6 +50,8 @@ export class AppEditComponent implements OnInit {
 
   data = model<any>();
   _data: any = {};
+  welcomeMode = signal<'editor' | 'preview'>('editor');
+  menuMode = signal<'editor' | 'preview'>('editor');
   liveReviewRequested = false;
   liveReviewCancelled = false;
   liveSwitch = false;
@@ -230,6 +234,15 @@ export class AppEditComponent implements OnInit {
     return this.enabledSignin
       .map(key => this.resolveSigninProvider(key))
       .filter((tile): tile is SigninTile => !!tile);
+  }
+
+  /** Providers rendered as buttons in the login preview; the email form is rendered separately. */
+  get welcomePreviewProviders(): PreviewSignin[] {
+    return this.signinTiles.filter(tile => tile.key !== 'local');
+  }
+
+  get emailSigninEnabled(): boolean {
+    return this.enabledSignin.includes('local');
   }
 
   private resolveSigninProvider(key: string): SigninTile | null {
