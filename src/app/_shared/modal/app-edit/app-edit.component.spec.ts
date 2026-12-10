@@ -295,6 +295,7 @@ describe('AppEditComponent', () => {
     expect(frame.srcdoc).toContain('app-login{background:url(bg.png)}');
     expect(frame.srcdoc).toContain('id="btn-login-google"');
     expect(frame.srcdoc).toContain('id="input-signup-email"');
+    expect(frame.srcdoc).toContain('overscroll-behavior: auto');
     expect(host.querySelector('app-cm[name="welcomeText"]')).toBeNull();
 
     host.querySelector<HTMLInputElement>('#welcomeModeEditor')!.click();
@@ -319,6 +320,7 @@ describe('AppEditComponent', () => {
     expect(frame.srcdoc).toContain('class="app-nav"');
     expect(frame.srcdoc).toContain('Test App');
     expect(frame.srcdoc).toContain('svg-inline--fa');
+    expect(frame.srcdoc).toContain('overscroll-behavior: auto');
     expect(frame.style.zoom).toBe('0.75');
     expect(host.querySelector('app-cm[name="menuCss"]')).toBeNull();
 

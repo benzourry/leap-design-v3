@@ -28,7 +28,8 @@ export function cssText(declarations: string): string {
 }
 
 const BASE_CSS = `
-html, body { height: 100%; margin: 0; }
+/* The app's global stylesheet contains the document scroll, which stalls the replica mid-scroll. */
+html, body { height: 100%; margin: 0; overscroll-behavior: auto; }
 .svg-inline--fa { display: inline-block; width: 1em; height: 1em; vertical-align: -0.125em; }
 `;
 
