@@ -1,7 +1,7 @@
 import { HTTP_INTERCEPTORS, HttpClient, provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, provideRouter, RouterStateSnapshot } from '@angular/router';
+import { ActivatedRouteSnapshot, provideRouter, Router, RouterStateSnapshot } from '@angular/router';
 import { base, OAUTH } from '../constant.service';
 import { btoaUTF } from '../utils';
 import { CreatorGuardService } from './auth-creator-guard.service';
@@ -163,6 +163,24 @@ describe('UserService cookie sessions', () => {
     expect(actualEmail).toBe('creator@example.com');
     expect(userService.getActualUser().email).toBe('creator@example.com');
     expect(userService.getToken()).toBe('creator-token');
+  });
+
+  it('does not restart sign-in when the document was restored from history', () => {
+    localStorage.setItem('server', 'google');
+    const userService = TestBed.inject(UserService);
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    const navigation = spyOn(performance, 'getEntriesByType')
+      .and.returnValue([{ type: 'back_forward' } as unknown as PerformanceNavigationTiming]);
+    let resolved: any = 'not-resolved';
+
+    userService.getCreator().subscribe(value => resolved = value);
+
+    httpTestingController.expectOne(`${base}/auth/session`)
+      .flush('unauthorized', { status: 401, statusText: 'Unauthorized' });
+
+    expect(navigation).toHaveBeenCalledWith('navigation');
+    expect(navigate).toHaveBeenCalledWith(['/login']);
+    expect(resolved).toBeUndefined();
   });
 
   it('uses the signed-in principal without impersonation when no Run As identity is stored', () => {

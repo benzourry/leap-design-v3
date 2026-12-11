@@ -22,6 +22,8 @@ import { Observable, of, throwError } from 'rxjs';
 import { base, OAUTH } from '../constant.service';
 import { catchError, finalize, first, map, shareReplay, switchMap, tap } from 'rxjs/operators';
 import { atobUTF } from '../utils';
+import { isHistoryRestore } from '../signin';
+import { ToastService } from './toast-service';
 // declare let OAUTH: any;
 // import { NgxPermissionsService } from 'ngx-permissions';
 
@@ -41,11 +43,13 @@ export class UserService {
   private creator: any = null;
   private legacyMigration: Observable<boolean> | null = null;
   private restoreRequest: Observable<boolean> | null = null;
+  private signInStarted = false;
 
   base = base;
 
   constructor(private router: Router,
-    private http: HttpClient) {
+    private http: HttpClient,
+    private toastService: ToastService) {
     const storedAuth = localStorage.getItem('auth');
     let legacyAuth: any = null;
     if (storedAuth) {
@@ -216,25 +220,35 @@ export class UserService {
     return this.restoreSession().pipe(
       switchMap((isLoggedIn) => {
         if (!isLoggedIn) {
-          if (server) {
-            window.location.href = `${OAUTH.AUTH_URI}/${server}?appId=-1&client_context=designer&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`;
-          } else {
-            this.router.navigate(['/login']);
-          }
+          this.startSignIn(server);
           return of(undefined);
         }
         return this.loadCreator().pipe(first());
       }),
       tap({
-        error: () => {
-          if (server) {
-            window.location.href = `${OAUTH.AUTH_URI}/${server}?appId=-1&client_context=designer&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`;
-          } else {
-            this.router.navigate(['/login']);
-          }
-        }
+        error: () => this.startSignIn(server)
       })
     );
+  }
+
+  /**
+   * Restarts the provider flow at most once per page load, and never from a history
+   * restore: the callback a Back/Forward entry points at already consumed its state, so
+   * replaying it only produces `authorization_request_not_found`.
+   */
+  private startSignIn(server: string | null): void {
+    if (this.signInStarted) {
+      return;
+    }
+    if (server && !isHistoryRestore()) {
+      this.signInStarted = true;
+      window.location.href = `${OAUTH.AUTH_URI}/${server}?appId=-1&client_context=designer&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`;
+      return;
+    }
+    if (server) {
+      this.toastService.show('Your sign-in session expired. Please sign in again.', { classname: 'bg-warning text-dark' });
+    }
+    this.router.navigate(['/login']);
   }
 
   // getUserProd(): Observable<any> {

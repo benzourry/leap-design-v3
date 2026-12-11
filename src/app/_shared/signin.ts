@@ -105,3 +105,42 @@ export function hasSigninProvider(app: any, key: string): boolean {
   const legacyFlags = SIGNIN_PROVIDERS.find(provider => provider.key === key)?.legacyFlags;
   return legacyFlags?.some(flag => !!app[flag]) ?? false;
 }
+
+/** User-facing text for the `error` code appended to a failed OAuth2 callback. */
+export function signInErrorMessage(error: string): string {
+  switch (error) {
+    case 'access_denied':
+      return 'Sign-in was cancelled.';
+    case 'authorization_request_not_found':
+    case 'invalid_state':
+    case 'state_mismatch':
+      return 'Your sign-in session expired. Please sign in again.';
+    case 'temporarily_unavailable':
+      return 'The sign-in service is temporarily unavailable. Please try again.';
+    default:
+      return `Sign-in failed (${error}). Please try again.`;
+  }
+}
+
+/**
+ * Reads the `error` code a failed OAuth2 callback appends before the hash, which the
+ * hash-based router cannot see, and drops it so a reload does not report it again.
+ */
+export function consumeSignInError(): string | null {
+  const url = new URL(window.location.href);
+  const error = url.searchParams.get('error');
+  if (!error) return null;
+  url.searchParams.delete('error');
+  window.history.replaceState(window.history.state, '', url.toString());
+  return error;
+}
+
+/**
+ * True when this document was restored from the browser history (Back/Forward). Such a
+ * document points at a callback whose authorization request is already consumed, so
+ * restarting the provider flow from it only produces `authorization_request_not_found`.
+ */
+export function isHistoryRestore(): boolean {
+  const [navigation] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+  return navigation?.type === 'back_forward';
+}

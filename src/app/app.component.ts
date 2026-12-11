@@ -26,6 +26,8 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { RouterOutlet } from '@angular/router';
 import { ToastsContainer } from './run/_component/toasts-container.component';
 import { ThemeService } from './_shared/service/theme.service';
+import { ToastService } from './_shared/service/toast-service';
+import { consumeSignInError, signInErrorMessage } from './_shared/signin';
 // import { Meta } from '@angular/platform-browser';
 
 @Component({
@@ -40,6 +42,7 @@ export class AppComponent implements OnInit, OnDestroy{
   private utilityService = inject(UtilityService)
   private logService = inject(LogService)
   private themeService = inject(ThemeService);
+  private toastService = inject(ToastService);
 
   title = 'app';
 
@@ -51,6 +54,11 @@ export class AppComponent implements OnInit, OnDestroy{
   offline = signal<boolean>(false);
 
   constructor() {
+    const signInError = consumeSignInError();
+    if (signInError) {
+      this.toastService.show(signInErrorMessage(signInError), { classname: 'bg-danger text-light' });
+    }
+
     const updatesAvailable = this.swUpdate.versionUpdates.pipe(
       filter((evt): evt is VersionReadyEvent => evt.type === 'VERSION_READY'),
       map(evt => ({
