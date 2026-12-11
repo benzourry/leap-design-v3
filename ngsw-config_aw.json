@@ -38,9 +38,9 @@
         "https://io.aw.sarawakskills.edu.my/api/screen/**",
         "https://io.aw.sarawakskills.edu.my/api/dashboard/**",
         "https://io.aw.sarawakskills.edu.my/api/group/**",
-        "https://io.aw.sarawakskills.edu.my/api/mailer/**",
-        "https://io.aw.sarawakskills.edu.my/user/me"
+        "https://io.aw.sarawakskills.edu.my/api/mailer/**"
       ],
+      "version": 2,
       "cacheConfig": {
         "strategy": "freshness",
         "timeout": "10s",

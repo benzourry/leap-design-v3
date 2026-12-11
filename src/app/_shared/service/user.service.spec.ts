@@ -202,4 +202,24 @@ describe('UserService cookie sessions', () => {
     expect(localStorage.getItem('debugAppId')).toBe('42');
     expect(localStorage.getItem('debugEmail-42')).toBe('preview@example.com');
   });
+
+  it('keeps the memoised principal in sync after the one-off acceptance', () => {
+    const userService = TestBed.inject(UserService);
+    userService.setCreator({ id: 7, email: 'creator@example.com', once: false });
+
+    userService.syncCreator({ id: 7, email: 'creator@example.com', once: true });
+
+    expect(userService.getActualUser().once).toBeTrue();
+    expect(userService.getActualUser().email).toBe('creator@example.com');
+  });
+
+  it('does not overwrite the principal when a different account row changes', () => {
+    const userService = TestBed.inject(UserService);
+    userService.setCreator({ id: 7, email: 'creator@example.com', once: false });
+
+    userService.syncCreator({ id: 99, email: 'preview@example.com', once: true });
+
+    expect(userService.getActualUser().id).toBe(7);
+    expect(userService.getActualUser().once).toBeFalse();
+  });
 });

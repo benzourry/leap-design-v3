@@ -38,9 +38,9 @@
         "https://io.aa.unimas.my/api/screen/**",
         "https://io.aa.unimas.my/api/dashboard/**",
         "https://io.aa.unimas.my/api/group/**",
-        "https://io.aa.unimas.my/api/mailer/**",
-        "https://io.aa.unimas.my/user/me"
+        "https://io.aa.unimas.my/api/mailer/**"
       ],
+      "version": 2,
       "cacheConfig": {
         "strategy": "freshness",
         "timeout": "10s",

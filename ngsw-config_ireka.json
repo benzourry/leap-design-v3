@@ -38,9 +38,9 @@
         "https://io.ireka.my/api/screen/**",
         "https://io.ireka.my/api/dashboard/**",
         "https://io.ireka.my/api/group/**",
-        "https://io.ireka.my/api/mailer/**",
-        "https://io.ireka.my/user/me"
+        "https://io.ireka.my/api/mailer/**"
       ],
+      "version": 2,
       "cacheConfig": {
         "strategy": "freshness",
         "timeout": "10s",

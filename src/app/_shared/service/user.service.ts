@@ -140,6 +140,20 @@ export class UserService {
     this.user = of(creator);
   }
 
+  /**
+   * Keeps the memoised principal in sync when the run copy of the same account changes
+   * (e.g. the one-off acceptance), so a later getUser() cannot serve a stale value.
+   */
+  syncCreator(user: any) {
+    if (!this.creator || !user || user.id == null) {
+      return;
+    }
+    if (String(this.creator.id) !== String(user.id)) {
+      return;
+    }
+    this.creator = { ...this.creator, ...user };
+  }
+
   restoreSession(): Observable<boolean> {
     if (this.auth) {
       return of(true);

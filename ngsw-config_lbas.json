@@ -37,9 +37,9 @@
         "https://reka-io.jls.gov.my/api/screen/**",
         "https://reka-io.jls.gov.my/api/dashboard/**",
         "https://reka-io.jls.gov.my/api/group/**",
-        "https://reka-io.jls.gov.my/api/mailer/**",
-        "https://reka-io.jls.gov.my/user/me"
+        "https://reka-io.jls.gov.my/api/mailer/**"
       ],
+      "version": 2,
       "cacheConfig": {
         "strategy": "freshness",
         "timeout": "10s",

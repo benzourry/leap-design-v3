@@ -38,9 +38,9 @@
         "https://io.lda-app.marine.gov.my/api/screen/**",
         "https://io.lda-app.marine.gov.my/api/dashboard/**",
         "https://io.lda-app.marine.gov.my/api/group/**",
-        "https://io.lda-app.marine.gov.my/api/mailer/**",
-        "https://io.lda-app.marine.gov.my/user/me"
+        "https://io.lda-app.marine.gov.my/api/mailer/**"
       ],
+      "version": 2,
       "cacheConfig": {
         "strategy": "freshness",
         "timeout": "10s",

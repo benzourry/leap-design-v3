@@ -474,6 +474,7 @@ export class StartComponent implements OnInit, OnDestroy {
     const normalized = user ? { ...user, once: user.once === true } : user;
     this.user.set(normalized);
     this.userService.setUser(normalized);
+    this.userService.syncCreator(normalized);
     this.runService.$user.set(normalized);
     return normalized;
   }
@@ -492,15 +493,10 @@ export class StartComponent implements OnInit, OnDestroy {
     this.runService.onceDone(appId, email, true)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => {
+        next: (user) => {
           this.onceSaving.set(false);
-          // Re-read the user so the gate reflects what was actually persisted.
-          this.userService.getUser()
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-              next: user => this.applyUser(user),
-              error: () => this.applyUser({ ...this.user(), once: true })
-            });
+          // Trust the persisted result: re-reading /user/me can return stale cached data.
+          this.applyUser({ ...this.user(), ...user });
           this.router.navigate([this.startPage()], {
             relativeTo: this.route,
             queryParams: this.route.snapshot.queryParams,

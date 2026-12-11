@@ -38,9 +38,9 @@
         "https://io.alpha.moh.gov.my/api/screen/**",
         "https://io.alpha.moh.gov.my/api/dashboard/**",
         "https://io.alpha.moh.gov.my/api/group/**",
-        "https://io.alpha.moh.gov.my/api/mailer/**",
-        "https://io.alpha.moh.gov.my/user/me"
+        "https://io.alpha.moh.gov.my/api/mailer/**"
       ],
+      "version": 2,
       "cacheConfig": {
         "strategy": "freshness",
         "timeout": "10s",

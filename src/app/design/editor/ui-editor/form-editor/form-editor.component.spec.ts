@@ -144,6 +144,43 @@ describe('FormEditorComponent', () => {
     }
   });
 
+  it('shows section and item actions by default only when no input can hover', () => {
+    new SharedModule(TestBed.inject(FaIconLibrary));
+    spyOn(FormEditorComponent.prototype, 'ngOnInit');
+    fixture = TestBed.createComponent(FormEditorComponent);
+    component = fixture.componentInstance;
+    component.curForm = {
+      id: 1, title: 'Form', nav: 'tabs', tabs: [{ id: 7, title: 'Details' }],
+      sections: [{ id: 1, parent: 7, type: 'section', title: 'Section', items: [{ id: 1, code: 'missing' }] }],
+      tiers: [], items: {}, x: { skipValidate: true }
+    };
+    fixture.detectChanges();
+
+    const actionRule = Array.from(document.querySelectorAll('style'))
+      .flatMap(style => Array.from(style.sheet?.cssRules ?? []))
+      .find((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule
+        && rule.cssText.includes('.editor') && rule.cssText.includes('.element-edit')
+        && rule.cssText.includes('pointer-events: auto'));
+    expect(actionRule).toBeDefined();
+    expect(actionRule!.conditionText).toBe('(any-hover: none)');
+
+    const host = fixture.nativeElement as HTMLElement;
+    const sectionActions = host.querySelector<HTMLElement>('.editor .card-header > .element-edit')!;
+    const itemActions = host.querySelector<HTMLElement>('.editor .item-action-bar')!;
+    const originalMedia = actionRule!.media.mediaText;
+    try {
+      actionRule!.media.mediaText = 'not all';
+      expect(getComputedStyle(sectionActions).display).toBe('none');
+      expect(getComputedStyle(itemActions).display).toBe('none');
+
+      actionRule!.media.mediaText = 'all';
+      expect(getComputedStyle(sectionActions).display).toBe('block');
+      expect(getComputedStyle(itemActions).display).toBe('block');
+    } finally {
+      actionRule!.media.mediaText = originalMedia;
+    }
+  });
+
   it('keeps tab navigation separate from edit actions', async () => {
     new SharedModule(TestBed.inject(FaIconLibrary));
     spyOn(FormEditorComponent.prototype, 'ngOnInit');

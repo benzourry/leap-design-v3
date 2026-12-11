@@ -38,9 +38,9 @@
         "https://io.leap.my/api/screen/**",
         "https://io.leap.my/api/dashboard/**",
         "https://io.leap.my/api/group/**",
-        "https://io.leap.my/api/mailer/**",
-        "https://io.leap.my/user/me"
+        "https://io.leap.my/api/mailer/**"
       ],
+      "version": 2,
       "cacheConfig": {
         "strategy": "freshness",
         "timeout": "10s",

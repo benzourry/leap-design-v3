@@ -38,9 +38,9 @@
         "https://io.reka.jdn.gov.my/api/screen/**",
         "https://io.reka.jdn.gov.my/api/dashboard/**",
         "https://io.reka.jdn.gov.my/api/group/**",
-        "https://io.reka.jdn.gov.my/api/mailer/**",
-        "https://io.reka.jdn.gov.my/user/me"
+        "https://io.reka.jdn.gov.my/api/mailer/**"
       ],
+      "version": 2,
       "cacheConfig": {
         "strategy": "freshness",
         "timeout": "10s",

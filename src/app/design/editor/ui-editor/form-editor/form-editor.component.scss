@@ -260,7 +260,9 @@
     display: block;
     pointer-events: auto;
   }
+}
 
+@media (any-hover: none) {
   .form-editor-tabs .editor .element > .element-edit {
     display: block;
     pointer-events: auto;

@@ -38,9 +38,9 @@
         "https://rekapi.unimas.my/ia/api/screen/**",
         "https://rekapi.unimas.my/ia/api/dashboard/**",
         "https://rekapi.unimas.my/ia/api/group/**",
-        "https://rekapi.unimas.my/ia/api/mailer/**",
-        "https://rekapi.unimas.my/ia/user/me"
+        "https://rekapi.unimas.my/ia/api/mailer/**"
       ],
+      "version": 2,
       "cacheConfig": {
         "strategy": "freshness",
         "timeout": "10s",
